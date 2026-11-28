@@ -296,6 +296,29 @@ function renderProfile() {
 }
 
 function renderResumeAnalysis(result) {
+  // Existing fields
+  $("#analysisScore").textContent = result.score;
+  $("#analysisProvider").innerHTML = `${icon("sparkles")} ${escapeHtml(result.provider || "ATS ready")}`;
+  const skills = result.skillsDetected || [];
+  $("#analysisSkillsCount").textContent = `${skills.length} detected${skills.length ? ` (${skills.slice(0, 4).join(", ")})` : ""}`;
+  $("#analysisProjectsCount").textContent = `${result.projectsCount ?? 0} detected`;
+  $("#analysisImprovement").textContent = result.improvement || "Add measurable outcomes";
+  $("#analysisSummary").textContent = result.summary || "Resume analyzed.";
+  // New high‑level insights
+  if (result.criticalThinkingScore !== undefined) {
+    const ctEl = $("#analysisCriticalThinking");
+    if (ctEl) ctEl.textContent = `Critical‑Thinking: ${result.criticalThinkingScore}`;
+  }
+  if (result.weakPoints && result.weakPoints.length) {
+    const wpEl = $("#analysisWeakPoints");
+    if (wpEl) wpEl.textContent = `Weak points: ${result.weakPoints.join(", ")}`;
+  }
+  if (result.futureRequirements && result.futureRequirements.length) {
+    const frEl = $("#analysisFuture");
+    if (frEl) frEl.textContent = `Future demand: ${result.futureRequirements.join(", ")}`;
+  }
+  refreshIcons();
+}
   $("#analysisScore").textContent = result.score;
   $("#analysisProvider").innerHTML = `${icon("sparkles")} ${escapeHtml(result.provider || "ATS ready")}`;
   const skills = result.skillsDetected || [];
@@ -314,6 +337,8 @@ async function runResumeAnalysis(text, fileName) {
   if (document.documentElement.dataset.backend === "connected") {
     try {
       const result = await apiRequest("/api/resume/analyze", {
+    // existing implementation
+  });
         method: "POST",
         body: JSON.stringify({ text, fileName })
       });
