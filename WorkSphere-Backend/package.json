@@ -2,8 +2,11 @@
   "name": "worksphere-backend",
   "version": "1.0.0",
   "private": true,
-  "description": "Starter REST API for the WorkSphere frontend prototype",
+  "description": "REST API for the WorkSphere frontend",
   "main": "src/server.js",
+  "engines": {
+    "node": ">=18.0.0"
+  },
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js"

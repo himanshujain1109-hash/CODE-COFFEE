@@ -7,7 +7,13 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 const FRONTEND_DIR = path.join(__dirname, "../../WorkSphere-Frontend");
 
-app.use(cors({ origin: true }));
+const corsOptions = {
+  origin: true,
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization"]
+};
+app.use(cors(corsOptions));
+app.options("*", cors(corsOptions));
 app.use(express.json({ limit: "2mb" }));
 
 const fallbackJobs = [
@@ -469,6 +475,10 @@ if (!process.env.VERCEL) {
   app.use(express.static(FRONTEND_DIR));
   app.get("*", (_req, res) => {
     res.sendFile(path.join(FRONTEND_DIR, "index.html"));
+  });
+} else {
+  app.get("/", (_req, res) => {
+    res.json({ ok: true, service: "WorkSphere API", health: "/api/health" });
   });
 }
 

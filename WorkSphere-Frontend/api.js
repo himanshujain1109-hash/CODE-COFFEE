@@ -1,7 +1,32 @@
 // WorkSphere frontend API client.
-// Uses same-origin /api by default (Vercel & Express local server),
-// and falls back to http://localhost:5000 when opened via file:// or Live Server.
-let API_BASE_URL = window.WORKSPHERE_API_URL ?? (window.location.protocol === "file:" ? "http://localhost:5000" : "");
+// 1. Same-origin /api by default (when deployed from repo root or local Express).
+// 2. If frontend & backend are deployed as separate Vercel projects, either:
+//    - set DEFAULT_REMOTE_API_URL below to your backend Vercel URL (e.g. "https://worksphere-api.vercel.app"), OR
+//    - open your frontend URL once with ?api=https://your-backend.vercel.app
+const DEFAULT_REMOTE_API_URL = "";
+
+function resolveInitialApiUrl() {
+  if (window.WORKSPHERE_API_URL) return window.WORKSPHERE_API_URL.replace(/\/+$/, "");
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const paramApi = params.get("api");
+    if (paramApi === "reset") {
+      localStorage.removeItem("worksphere_api_url");
+    } else if (paramApi && /^https?:\/\//i.test(paramApi)) {
+      const clean = paramApi.replace(/\/+$/, "");
+      localStorage.setItem("worksphere_api_url", clean);
+      return clean;
+    }
+    const saved = localStorage.getItem("worksphere_api_url");
+    if (saved) return saved.replace(/\/+$/, "");
+  } catch {
+    // ignore storage errors
+  }
+  if (DEFAULT_REMOTE_API_URL) return DEFAULT_REMOTE_API_URL.replace(/\/+$/, "");
+  return window.location.protocol === "file:" ? "http://localhost:5000" : "";
+}
+
+let API_BASE_URL = resolveInitialApiUrl();
 
 async function apiRequest(path, options = {}) {
   const response = await fetch(`${API_BASE_URL}${path}`, {
