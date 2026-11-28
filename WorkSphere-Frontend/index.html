@@ -62,7 +62,7 @@
       <div class="stats-grid">
         <div class="stat-card"><div class="stat-top"><span>Matched opportunities</span><span class="stat-icon purple"><i data-lucide="target"></i></span></div><div class="stat-number" id="matchedStat">06</div><div class="stat-foot"><span class="trend"><i data-lucide="trending-up"></i> +18%</span> vs. last week</div></div>
         <div class="stat-card"><div class="stat-top"><span>Applications sent</span><span class="stat-icon blue"><i data-lucide="send"></i></span></div><div class="stat-number" id="applicationStat">03</div><div class="stat-foot"><span class="trend"><i data-lucide="trending-up"></i> +2</span> this week</div></div>
-        <div class="stat-card"><div class="stat-top"><span>Profile strength</span><span class="stat-icon green"><i data-lucide="shield-check"></i></span></div><div class="stat-number">78<span class="small-percent">%</span></div><div class="progress"><span style="width:78%"></span></div><div class="stat-foot">Almost there — add 2 projects</div></div>
+        <div class="stat-card"><div class="stat-top"><span>Profile strength</span><span class="stat-icon green"><i data-lucide="shield-check"></i></span></div><div class="stat-number"><span id="profileStrengthNum">78</span><span class="small-percent">%</span></div><div class="progress"><span id="profileStrengthBar" style="width:78%"></span></div><div class="stat-foot" id="profileStrengthFoot">Complete your profile details</div></div>
         <div class="stat-card"><div class="stat-top"><span>Pending invoices</span><span class="stat-icon orange"><i data-lucide="receipt"></i></span></div><div class="stat-number" id="overviewPendingAmount">₹18,500</div><div class="stat-foot" id="overviewPendingFoot"><span class="warning-text">2 invoices</span> awaiting payment</div></div>
       </div>
 
@@ -76,7 +76,7 @@
         <div class="right-column">
           <div class="profile-card">
             <div class="section-heading compact"><div><h2>Your profile</h2><p>Make your profile stand out.</p></div><button class="small-icon" data-page-link="profile"><i data-lucide="arrow-up-right"></i></button></div>
-            <div class="profile-score"><div class="score-ring"><div><strong>78%</strong><span>Complete</span></div></div><div class="score-copy"><strong>Great progress!</strong><p>A few more details can improve your match quality.</p></div></div>
+            <div class="profile-score"><div class="score-ring" id="profileScoreRing"><div><strong id="profileScoreRingText">78%</strong><span>Complete</span></div></div><div class="score-copy"><strong>Profile completeness</strong><p>Your skills &amp; details power live match scores.</p></div></div>
             <div class="profile-check"><span class="check yes"><i data-lucide="check"></i></span> Basic information <span>Done</span></div>
             <div class="profile-check"><span class="check yes"><i data-lucide="check"></i></span> Skills & interests <span>Done</span></div>
             <div class="profile-check"><span class="check no"><i data-lucide="plus"></i></span> Add project portfolio <a data-page-link="profile">Add</a></div>

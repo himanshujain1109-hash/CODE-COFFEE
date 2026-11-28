@@ -156,6 +156,24 @@ async function updateApplicationStatus(id, status) {
   }
 }
 
+async function deleteApplication(id) {
+  const numId = Number(id);
+  const idx = memApplications.findIndex(item => item.id === numId);
+  if (idx !== -1) memApplications.splice(idx, 1);
+
+  if (!isSupabaseConfigured()) return idx !== -1;
+  try {
+    const deleted = await supabaseFetch(`applications?id=eq.${numId}`, {
+      method: "DELETE",
+      headers: { Prefer: "return=representation" }
+    });
+    return Array.isArray(deleted) ? deleted.length > 0 : true;
+  } catch (err) {
+    console.warn("Supabase application delete failed:", err.message);
+    return false;
+  }
+}
+
 function mapInvoiceRow(row) {
   return {
     id: Number(row.id),
@@ -227,6 +245,48 @@ async function createInvoice({ client, amount, dueDate }) {
     };
     memInvoices.unshift(invoice);
     return invoice;
+  }
+}
+
+async function updateInvoiceStatus(id, status) {
+  const numId = Number(id);
+  if (!isSupabaseConfigured()) {
+    const inv = memInvoices.find(item => item.id === numId);
+    if (!inv) return null;
+    inv.status = status;
+    return inv;
+  }
+  try {
+    const updated = await supabaseFetch(`invoices?id=eq.${numId}`, {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({ status })
+    });
+    return updated?.[0] ? mapInvoiceRow(updated[0]) : null;
+  } catch (err) {
+    console.warn("Supabase invoice update failed:", err.message);
+    const inv = memInvoices.find(item => item.id === numId);
+    if (!inv) return null;
+    inv.status = status;
+    return inv;
+  }
+}
+
+async function deleteInvoice(id) {
+  const numId = Number(id);
+  const idx = memInvoices.findIndex(item => item.id === numId);
+  if (idx !== -1) memInvoices.splice(idx, 1);
+
+  if (!isSupabaseConfigured()) return idx !== -1;
+  try {
+    const deleted = await supabaseFetch(`invoices?id=eq.${numId}`, {
+      method: "DELETE",
+      headers: { Prefer: "return=representation" }
+    });
+    return Array.isArray(deleted) ? deleted.length > 0 : true;
+  } catch (err) {
+    console.warn("Supabase invoice delete failed:", err.message);
+    return false;
   }
 }
 
@@ -303,9 +363,12 @@ module.exports = {
   listApplications,
   createApplication,
   updateApplicationStatus,
+  deleteApplication,
   listInvoices,
   getInvoiceById,
   createInvoice,
+  updateInvoiceStatus,
+  deleteInvoice,
   getProfile,
   updateProfile
 };

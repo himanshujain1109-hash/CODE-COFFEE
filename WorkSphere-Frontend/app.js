@@ -141,20 +141,24 @@ function renderSaved() {
 }
 
 function renderApplications() {
-  $("#applicationRows").innerHTML = applications
-    .map(
-      a =>
-        `<tr><td><strong>${escapeHtml(a.title)}</strong><br><span class="subtle">${escapeHtml(a.company)}</span></td><td>${escapeHtml(a.date)}</td><td>${escapeHtml(a.source)}</td><td><span class="status ${statusClass(a.status)}">${escapeHtml(a.status)}</span></td><td><button class="table-action" data-status="${a.id}">Update status</button></td></tr>`
-    )
-    .join("");
+  $("#applicationRows").innerHTML = applications.length
+    ? applications
+        .map(
+          a =>
+            `<tr><td><strong>${escapeHtml(a.title)}</strong><br><span class="subtle">${escapeHtml(a.company)}</span></td><td>${escapeHtml(a.date)}</td><td>${escapeHtml(a.source)}</td><td><span class="status ${statusClass(a.status)}">${escapeHtml(a.status)}</span></td><td><div class="action-group"><button class="table-action" data-status="${a.id}">Update status</button><button class="table-action danger" data-del-app="${a.id}">Delete</button></div></td></tr>`
+        )
+        .join("")
+    : `<tr><td colspan="5" style="text-align:center;padding:28px">No applications tracked yet. Apply to any opportunity to add it here.</td></tr>`;
 
-  $("#recentActivity").innerHTML = applications
-    .slice(0, 3)
-    .map(
-      a =>
-        `<div class="activity-row"><div class="company-logo logo-${escapeHtml(a.tone)}">${escapeHtml(a.logo)}</div><div class="activity-detail"><strong>${escapeHtml(a.title)}</strong><span>${escapeHtml(a.company)} · ${escapeHtml(a.date)}</span></div><span class="status ${statusClass(a.status)}">${escapeHtml(a.status)}</span></div>`
-    )
-    .join("");
+  $("#recentActivity").innerHTML = applications.length
+    ? applications
+        .slice(0, 3)
+        .map(
+          a =>
+            `<div class="activity-row"><div class="company-logo logo-${escapeHtml(a.tone)}">${escapeHtml(a.logo)}</div><div class="activity-detail"><strong>${escapeHtml(a.title)}</strong><span>${escapeHtml(a.company)} · ${escapeHtml(a.date)}</span></div><span class="status ${statusClass(a.status)}">${escapeHtml(a.status)}</span></div>`
+        )
+        .join("")
+    : `<div class="activity-row"><div class="activity-detail"><strong>No applications yet</strong><span>Apply to a role to start tracking your progress.</span></div></div>`;
 
   $("#trackerTotal").textContent = applications.length;
   $("#trackerReview").textContent = applications.filter(a => a.status === "In review").length;
@@ -165,16 +169,18 @@ function renderApplications() {
 }
 
 function renderInvoices() {
-  $("#invoiceRows").innerHTML = invoices
-    .map(inv => {
-      const cls = inv.status === "Overdue" ? "overdue" : inv.status === "Paid" ? "paid" : "pending";
-      const actionHtml =
-        inv.status === "Paid"
-          ? `<span class="subtle">Completed</span>`
-          : `<button class="table-action nudge-btn" data-nudge="${inv.id}">Draft nudge</button>`;
-      return `<tr><td><strong>#WS-${inv.id}</strong></td><td>${escapeHtml(inv.client)}</td><td>₹${Number(inv.amount).toLocaleString("en-IN")}</td><td>${escapeHtml(formatDateDisplay(inv.dueDate))}</td><td><span class="status ${cls}">${escapeHtml(inv.status)}</span></td><td>${actionHtml}</td></tr>`;
-    })
-    .join("");
+  $("#invoiceRows").innerHTML = invoices.length
+    ? invoices
+        .map(inv => {
+          const cls = inv.status === "Overdue" ? "overdue" : inv.status === "Paid" ? "paid" : "pending";
+          const actionHtml =
+            inv.status === "Paid"
+              ? `<div class="action-group"><span class="subtle">Completed</span><button class="table-action danger" data-del-inv="${inv.id}">Delete</button></div>`
+              : `<div class="action-group"><button class="table-action nudge-btn" data-nudge="${inv.id}">Draft nudge</button><button class="table-action success" data-paid-inv="${inv.id}">Mark paid</button><button class="table-action danger" data-del-inv="${inv.id}">Delete</button></div>`;
+          return `<tr><td><strong>#WS-${inv.id}</strong></td><td>${escapeHtml(inv.client)}</td><td>₹${Number(inv.amount).toLocaleString("en-IN")}</td><td>${escapeHtml(formatDateDisplay(inv.dueDate))}</td><td><span class="status ${cls}">${escapeHtml(inv.status)}</span></td><td>${actionHtml}</td></tr>`;
+        })
+        .join("")
+    : `<tr><td colspan="6" style="text-align:center;padding:28px">No invoices yet. Click "Create invoice" to add one.</td></tr>`;
 
   const recoverableList = invoices.filter(i => i.status !== "Paid");
   const paidList = invoices.filter(i => i.status === "Paid");
@@ -225,6 +231,25 @@ function renderProfile() {
   $("#overviewSkillTags").innerHTML = (profile.skills || [])
     .map(s => `<span>${escapeHtml(s)}</span>`)
     .join("");
+
+  const checks = [
+    Boolean(profile.name && profile.name.trim()),
+    Boolean(profile.email && profile.email.includes("@")),
+    Boolean(profile.education && profile.education.trim()),
+    Boolean(profile.preferredRole && profile.preferredRole.trim()),
+    Array.isArray(profile.skills) && profile.skills.length >= 3,
+    Boolean(profile.about && profile.about.trim().length >= 20)
+  ];
+  const strength = Math.round((checks.filter(Boolean).length / checks.length) * 100);
+  if ($("#profileStrengthNum")) $("#profileStrengthNum").textContent = strength;
+  if ($("#profileStrengthBar")) $("#profileStrengthBar").style.width = `${strength}%`;
+  if ($("#profileStrengthFoot")) {
+    $("#profileStrengthFoot").textContent = strength === 100 ? "Profile complete!" : "Update My profile to boost matches";
+  }
+  if ($("#profileScoreRingText")) $("#profileScoreRingText").textContent = `${strength}%`;
+  if ($("#profileScoreRing")) {
+    $("#profileScoreRing").style.background = `conic-gradient(#7668e9 0 ${strength}%, #eeedf7 ${strength}%)`;
+  }
 }
 
 function renderResumeAnalysis(result) {
@@ -515,6 +540,52 @@ document.addEventListener("click", async e => {
       }).catch(err => console.warn("Backend status update failed", err));
     }
     showToast("Application status updated");
+  }
+
+  const delApp = e.target.closest("[data-del-app]");
+  if (delApp) {
+    const idVal = +delApp.dataset.delApp;
+    const idx = applications.findIndex(x => x.id === idVal);
+    if (idx === -1) return;
+    applications.splice(idx, 1);
+    renderApplications();
+    if (document.documentElement.dataset.backend === "connected") {
+      apiRequest(`/api/applications/${idVal}`, { method: "DELETE" }).catch(err =>
+        console.warn("Backend application delete failed", err)
+      );
+    }
+    showToast("Application removed");
+  }
+
+  const paidInv = e.target.closest("[data-paid-inv]");
+  if (paidInv) {
+    const idVal = +paidInv.dataset.paidInv;
+    const inv = invoices.find(x => x.id === idVal);
+    if (!inv) return;
+    inv.status = "Paid";
+    renderInvoices();
+    if (document.documentElement.dataset.backend === "connected") {
+      apiRequest(`/api/invoices/${idVal}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: "Paid" })
+      }).catch(err => console.warn("Backend invoice update failed", err));
+    }
+    showToast("Invoice marked as Paid");
+  }
+
+  const delInv = e.target.closest("[data-del-inv]");
+  if (delInv) {
+    const idVal = +delInv.dataset.delInv;
+    const idx = invoices.findIndex(x => x.id === idVal);
+    if (idx === -1) return;
+    invoices.splice(idx, 1);
+    renderInvoices();
+    if (document.documentElement.dataset.backend === "connected") {
+      apiRequest(`/api/invoices/${idVal}`, { method: "DELETE" }).catch(err =>
+        console.warn("Backend invoice delete failed", err)
+      );
+    }
+    showToast("Invoice deleted");
   }
 
   const nudge = e.target.closest("[data-nudge]");

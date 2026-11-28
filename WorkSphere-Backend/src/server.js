@@ -361,6 +361,11 @@ app.patch("/api/applications/:id", async (req, res) => {
   if (!updated) return res.status(404).json({ error: "Application not found" });
   res.json(updated);
 });
+app.delete("/api/applications/:id", async (req, res) => {
+  const removed = await db.deleteApplication(req.params.id);
+  if (!removed) return res.status(404).json({ error: "Application not found" });
+  res.status(204).end();
+});
 
 app.get("/api/invoices", async (_req, res) => {
   res.json(await db.listInvoices());
@@ -376,6 +381,18 @@ app.post("/api/invoices", async (req, res) => {
     dueDate
   });
   res.status(201).json(invoice);
+});
+app.patch("/api/invoices/:id", async (req, res) => {
+  const allowed = ["Pending", "Overdue", "Paid"];
+  if (!allowed.includes(req.body?.status)) return res.status(400).json({ error: "Invalid status" });
+  const updated = await db.updateInvoiceStatus(req.params.id, req.body.status);
+  if (!updated) return res.status(404).json({ error: "Invoice not found" });
+  res.json(updated);
+});
+app.delete("/api/invoices/:id", async (req, res) => {
+  const removed = await db.deleteInvoice(req.params.id);
+  if (!removed) return res.status(404).json({ error: "Invoice not found" });
+  res.status(204).end();
 });
 
 app.post("/api/invoices/:id/reminder-draft", async (req, res) => {

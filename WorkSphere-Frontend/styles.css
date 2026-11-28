@@ -7,6 +7,7 @@
 .view-link-btn{border:1px solid var(--line);background:#fff;color:#686a7e;padding:6px 8px;border-radius:6px;font-size:9px;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;gap:4px}.view-link-btn:hover{border-color:#d8d2ff;color:var(--purple)}.view-link-btn svg{width:11px;height:11px}
 .resume-textarea{width:100%;margin-top:16px;border:1px solid var(--line);border-radius:8px;padding:10px;font-size:11px;outline:0;resize:vertical;color:#55576a;background:#fcfcfe}.resume-textarea:focus{border-color:#aaa0f5}
 .analyze-text-btn{margin-top:10px;width:100%;justify-content:center}
+<<<<<<< HEAD
 
 /* ---- Scroll-driven Workspace & Freelancer Tools flow ---- */
 html{scroll-behavior:smooth}
@@ -71,5 +72,6 @@ html{scroll-behavior:smooth}
 .jobs-toggle-wrap{grid-column:1/-1;display:flex;justify-content:center;padding-top:8px}
 .jobs-toggle-wrap .secondary-btn{background:#fff;border:1px solid var(--line);color:#5c5e72}
 .jobs-toggle-wrap .secondary-btn:hover{border-color:#d8d2ff;color:var(--purple);background:#f9f8ff}
-
-
+.action-group{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.table-action.success{background:#e8f8f0;color:#269b72}
+.table-action.danger{background:#fff0ee;color:#d77b68}
