@@ -1,0 +1,308 @@
+const DEFAULT_APPLICATIONS = [
+  { id: 1, title: "Data Analyst Intern", company: "Nova Analytics", date: "24 Nov 2026", source: "Adzuna", status: "Interview", logo: "N", tone: "violet" },
+  { id: 2, title: "Junior Python Developer", company: "Stackloop", date: "21 Nov 2026", source: "Jobicy", status: "In review", logo: "S", tone: "blue" },
+  { id: 3, title: "Business Intelligence Intern", company: "FinEdge", date: "19 Nov 2026", source: "Adzuna", status: "Submitted", logo: "F", tone: "orange" }
+];
+
+const DEFAULT_INVOICES = [
+  { id: 104, client: "Bright Studio", amount: 8500, dueDate: "2026-11-12", status: "Overdue" },
+  { id: 103, client: "Pixel Works", amount: 10000, dueDate: "2026-11-30", status: "Pending" },
+  { id: 102, client: "Northstar Co.", amount: 12000, dueDate: "2026-11-05", status: "Paid" }
+];
+
+const DEFAULT_PROFILE = {
+  name: "Alex Kumar",
+  email: "alex@example.com",
+  education: "B.Tech Computer Science",
+  preferredRole: "Data Analyst / Python Developer",
+  skills: ["Python", "SQL", "Data Analysis", "Excel", "React", "Power BI"],
+  about: "Curious B.Tech student interested in building useful products and solving problems with data and technology."
+};
+
+const memSavedJobIds = new Set(["1", "2", "4"]);
+const memApplications = [...DEFAULT_APPLICATIONS];
+const memInvoices = [...DEFAULT_INVOICES];
+let memProfile = { ...DEFAULT_PROFILE };
+
+function getSupabaseConfig() {
+  const url = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || "";
+  return { url, key };
+}
+
+function isSupabaseConfigured() {
+  const { url, key } = getSupabaseConfig();
+  return Boolean(url && key);
+}
+
+async function supabaseFetch(tablePath, options = {}) {
+  const { url, key } = getSupabaseConfig();
+  const res = await fetch(`${url}/rest/v1/${tablePath}`, {
+    ...options,
+    headers: {
+      apikey: key,
+      Authorization: `Bearer ${key}`,
+      "Content-Type": "application/json",
+      ...(options.headers || {})
+    },
+    signal: AbortSignal.timeout(5000)
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Supabase ${res.status}: ${errText}`);
+  }
+  return res.status === 204 ? null : res.json();
+}
+
+async function getSavedJobIds() {
+  if (!isSupabaseConfigured()) return new Set(memSavedJobIds);
+  try {
+    const rows = await supabaseFetch("saved_jobs?select=job_id");
+    return new Set((rows || []).map(r => String(r.job_id)));
+  } catch (err) {
+    console.warn("Supabase saved_jobs read failed, using memory:", err.message);
+    return new Set(memSavedJobIds);
+  }
+}
+
+async function setJobSaved(jobId, saved) {
+  const idStr = String(jobId);
+  if (saved) memSavedJobIds.add(idStr);
+  else memSavedJobIds.delete(idStr);
+
+  if (!isSupabaseConfigured()) return;
+  try {
+    if (saved) {
+      await supabaseFetch("saved_jobs?on_conflict=job_id", {
+        method: "POST",
+        headers: { Prefer: "resolution=merge-duplicates" },
+        body: JSON.stringify({ job_id: idStr })
+      });
+    } else {
+      await supabaseFetch(`saved_jobs?job_id=eq.${encodeURIComponent(idStr)}`, {
+        method: "DELETE"
+      });
+    }
+  } catch (err) {
+    console.warn("Supabase saved_jobs write failed:", err.message);
+  }
+}
+
+async function listApplications() {
+  if (!isSupabaseConfigured()) return memApplications;
+  try {
+    const rows = await supabaseFetch("applications?select=*&order=created_at.desc");
+    return rows || [];
+  } catch (err) {
+    console.warn("Supabase applications read failed, using memory:", err.message);
+    return memApplications;
+  }
+}
+
+async function createApplication(payload) {
+  const existingMem = memApplications.find(item => item.title === payload.title && item.company === payload.company);
+  if (!isSupabaseConfigured()) {
+    if (existingMem) return { created: false, item: existingMem };
+    memApplications.unshift(payload);
+    return { created: true, item: payload };
+  }
+
+  try {
+    const matches = await supabaseFetch(
+      `applications?title=eq.${encodeURIComponent(payload.title)}&company=eq.${encodeURIComponent(payload.company)}&limit=1`
+    );
+    if (matches && matches.length) {
+      return { created: false, item: matches[0] };
+    }
+    const inserted = await supabaseFetch("applications", {
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify(payload)
+    });
+    return { created: true, item: inserted?.[0] || payload };
+  } catch (err) {
+    console.warn("Supabase application insert failed, using memory:", err.message);
+    if (existingMem) return { created: false, item: existingMem };
+    memApplications.unshift(payload);
+    return { created: true, item: payload };
+  }
+}
+
+async function updateApplicationStatus(id, status) {
+  const numId = Number(id);
+  if (!isSupabaseConfigured()) {
+    const app = memApplications.find(item => item.id === numId);
+    if (!app) return null;
+    app.status = status;
+    return app;
+  }
+
+  try {
+    const updated = await supabaseFetch(`applications?id=eq.${numId}`, {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({ status })
+    });
+    return updated?.[0] || null;
+  } catch (err) {
+    console.warn("Supabase application update failed:", err.message);
+    const app = memApplications.find(item => item.id === numId);
+    if (!app) return null;
+    app.status = status;
+    return app;
+  }
+}
+
+function mapInvoiceRow(row) {
+  return {
+    id: Number(row.id),
+    client: row.client,
+    amount: Number(row.amount),
+    dueDate: row.due_date ?? row.dueDate,
+    status: row.status
+  };
+}
+
+async function listInvoices() {
+  if (!isSupabaseConfigured()) return memInvoices;
+  try {
+    const rows = await supabaseFetch("invoices?select=*&order=id.desc");
+    return (rows || []).map(mapInvoiceRow);
+  } catch (err) {
+    console.warn("Supabase invoices read failed, using memory:", err.message);
+    return memInvoices;
+  }
+}
+
+async function getInvoiceById(id) {
+  const numId = Number(id);
+  if (!isSupabaseConfigured()) {
+    return memInvoices.find(item => item.id === numId) || null;
+  }
+  try {
+    const rows = await supabaseFetch(`invoices?id=eq.${numId}&limit=1`);
+    return rows?.[0] ? mapInvoiceRow(rows[0]) : null;
+  } catch (err) {
+    console.warn("Supabase invoice lookup failed:", err.message);
+    return memInvoices.find(item => item.id === numId) || null;
+  }
+}
+
+async function createInvoice({ client, amount, dueDate }) {
+  if (!isSupabaseConfigured()) {
+    const invoice = {
+      id: Math.max(100, ...memInvoices.map(i => i.id)) + 1,
+      client,
+      amount: Number(amount),
+      dueDate,
+      status: "Pending"
+    };
+    memInvoices.unshift(invoice);
+    return invoice;
+  }
+
+  try {
+    const inserted = await supabaseFetch("invoices", {
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({
+        client,
+        amount: Number(amount),
+        due_date: dueDate,
+        status: "Pending"
+      })
+    });
+    return inserted?.[0] ? mapInvoiceRow(inserted[0]) : null;
+  } catch (err) {
+    console.warn("Supabase invoice insert failed, using memory:", err.message);
+    const invoice = {
+      id: Math.max(100, ...memInvoices.map(i => i.id)) + 1,
+      client,
+      amount: Number(amount),
+      dueDate,
+      status: "Pending"
+    };
+    memInvoices.unshift(invoice);
+    return invoice;
+  }
+}
+
+function mapProfileRow(row) {
+  return {
+    name: row.name,
+    email: row.email || "",
+    education: row.education || "",
+    preferredRole: row.preferred_role ?? row.preferredRole ?? "",
+    skills: Array.isArray(row.skills) ? row.skills : DEFAULT_PROFILE.skills,
+    about: row.about || ""
+  };
+}
+
+async function getProfile() {
+  if (!isSupabaseConfigured()) return memProfile;
+  try {
+    const rows = await supabaseFetch("profiles?id=eq.1&limit=1");
+    if (rows && rows.length) {
+      memProfile = mapProfileRow(rows[0]);
+      return memProfile;
+    }
+    return memProfile;
+  } catch (err) {
+    console.warn("Supabase profile read failed, using memory:", err.message);
+    return memProfile;
+  }
+}
+
+async function updateProfile(body) {
+  const current = await getProfile();
+  const nextSkills = Array.isArray(body.skills)
+    ? body.skills.map(s => String(s).trim()).filter(Boolean)
+    : current.skills;
+
+  const updated = {
+    ...current,
+    ...(typeof body.name === "string" && body.name.trim() ? { name: body.name.trim() } : {}),
+    ...(typeof body.email === "string" ? { email: body.email.trim() } : {}),
+    ...(typeof body.education === "string" ? { education: body.education.trim() } : {}),
+    ...(typeof body.preferredRole === "string" ? { preferredRole: body.preferredRole.trim() } : {}),
+    ...(typeof body.about === "string" ? { about: body.about.trim() } : {}),
+    skills: nextSkills
+  };
+  memProfile = updated;
+
+  if (!isSupabaseConfigured()) return updated;
+  try {
+    const rows = await supabaseFetch("profiles?on_conflict=id", {
+      method: "POST",
+      headers: { Prefer: "resolution=merge-duplicates,return=representation" },
+      body: JSON.stringify({
+        id: 1,
+        name: updated.name,
+        email: updated.email,
+        education: updated.education,
+        preferred_role: updated.preferredRole,
+        skills: updated.skills,
+        about: updated.about,
+        updated_at: new Date().toISOString()
+      })
+    });
+    return rows?.[0] ? mapProfileRow(rows[0]) : updated;
+  } catch (err) {
+    console.warn("Supabase profile save failed, kept in memory:", err.message);
+    return updated;
+  }
+}
+
+module.exports = {
+  isSupabaseConfigured,
+  getSavedJobIds,
+  setJobSaved,
+  listApplications,
+  createApplication,
+  updateApplicationStatus,
+  listInvoices,
+  getInvoiceById,
+  createInvoice,
+  getProfile,
+  updateProfile
+};

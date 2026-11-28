@@ -2,6 +2,7 @@ require("dotenv").config();
 const path = require("path");
 const express = require("express");
 const cors = require("cors");
+const db = require("./db");
 const app = express();
 
 const PORT = process.env.PORT || 5000;
@@ -25,31 +26,9 @@ const fallbackJobs = [
   { id: 6, title: "SQL Reporting Associate", company: "Orbit Systems", source: "Adzuna", type: "Internship", location: "Pune · India", salary: "₹10k–15k / mo", match: 81, skills: ["SQL", "Power BI", "Excel"], logo: "O", tone: "violet", saved: false, url: "" }
 ];
 
-const savedJobIds = new Set(fallbackJobs.filter(j => j.saved).map(j => String(j.id)));
 const TONES = ["violet", "blue", "orange", "green", "pink"];
 let jobsCache = { items: null, fetchedAt: 0, liveSources: [] };
 const JOBS_CACHE_TTL_MS = 5 * 60 * 1000;
-
-let applications = [
-  { id: 1, title: "Data Analyst Intern", company: "Nova Analytics", date: "24 Nov 2026", source: "Adzuna", status: "Interview", logo: "N", tone: "violet" },
-  { id: 2, title: "Junior Python Developer", company: "Stackloop", date: "21 Nov 2026", source: "Jobicy", status: "In review", logo: "S", tone: "blue" },
-  { id: 3, title: "Business Intelligence Intern", company: "FinEdge", date: "19 Nov 2026", source: "Adzuna", status: "Submitted", logo: "F", tone: "orange" }
-];
-
-let invoices = [
-  { id: 104, client: "Bright Studio", amount: 8500, dueDate: "2026-11-12", status: "Overdue" },
-  { id: 103, client: "Pixel Works", amount: 10000, dueDate: "2026-11-30", status: "Pending" },
-  { id: 102, client: "Northstar Co.", amount: 12000, dueDate: "2026-11-05", status: "Paid" }
-];
-
-let profile = {
-  name: "Alex Kumar",
-  email: "alex@example.com",
-  education: "B.Tech Computer Science",
-  preferredRole: "Data Analyst / Python Developer",
-  skills: ["Python", "SQL", "Data Analysis", "Excel", "React", "Power BI"],
-  about: "Curious B.Tech student interested in building useful products and solving problems with data and technology."
-};
 
 function decodeHtml(str) {
   return String(str || "")
@@ -167,11 +146,11 @@ async function fetchArbeitnowJobs() {
   });
 }
 
-async function fetchAdzunaJobs() {
+async function fetchAdzunaJobs(preferredRole) {
   const appId = process.env.ADZUNA_APP_ID;
   const appKey = process.env.ADZUNA_APP_KEY;
   if (!appId || !appKey) return [];
-  const query = encodeURIComponent(profile.preferredRole || "developer");
+  const query = encodeURIComponent(preferredRole || "developer");
   const url = `https://api.adzuna.com/v1/api/jobs/in/search/1?app_id=${encodeURIComponent(appId)}&app_key=${encodeURIComponent(appKey)}&results_per_page=8&what=${query}`;
   const data = await fetchJsonWithTimeout(url);
   return (data.results || []).map(item => {
@@ -198,6 +177,7 @@ async function fetchAdzunaJobs() {
 }
 
 async function getAggregatedJobs(forceRefresh = false) {
+  const [profile, savedJobIds] = await Promise.all([db.getProfile(), db.getSavedJobIds()]);
   const now = Date.now();
   if (!forceRefresh && jobsCache.items && now - jobsCache.fetchedAt < JOBS_CACHE_TTL_MS) {
     return jobsCache.items.map(j => ({
@@ -211,7 +191,7 @@ async function getAggregatedJobs(forceRefresh = false) {
     fetchJobicyJobs(),
     fetchRemotiveJobs(),
     fetchArbeitnowJobs(),
-    fetchAdzunaJobs()
+    fetchAdzunaJobs(profile.preferredRole)
   ]);
 
   const liveItems = results
@@ -239,7 +219,7 @@ const KNOWN_SKILLS = [
   "FastAPI", "PostgreSQL", "MongoDB", "Git", "Docker", "AWS", "REST API", "Java", "C++"
 ];
 
-function analyzeResumeLocally(text, fileName) {
+function analyzeResumeLocally(text, fileName, fallbackSkills = []) {
   const content = String(text || "");
   const lower = content.toLowerCase();
   const detectedSkills = KNOWN_SKILLS.filter(skill => {
@@ -276,7 +256,7 @@ function analyzeResumeLocally(text, fileName) {
     provider: "Built-in ATS Analyzer",
     fileName: fileName || "resume.txt",
     score,
-    skillsDetected: detectedSkills.length ? detectedSkills : profile.skills.slice(0, 4),
+    skillsDetected: detectedSkills.length ? detectedSkills : fallbackSkills.slice(0, 4),
     projectsCount,
     improvement,
     summary: `Detected ${detectedSkills.length} technical skills${hasEducation ? ", education details" : ""}${hasExperience ? ", and experience" : ""}.`
@@ -322,6 +302,7 @@ app.get("/api/health", (_req, res) =>
     ok: true,
     service: "WorkSphere API",
     integrations: {
+      database: db.isSupabaseConfigured() ? "Supabase Postgres" : "In-memory (demo)",
       liveJobs: ["Jobicy", "Remotive", "Arbeitnow", ...(process.env.ADZUNA_APP_ID ? ["Adzuna"] : [])],
       resumeAI: process.env.GEMINI_API_KEY ? "Gemini API" : "Built-in ATS Analyzer",
       emailDelivery: process.env.RESEND_API_KEY ? "Resend API" : "Draft only"
@@ -346,8 +327,7 @@ app.patch("/api/jobs/:id", async (req, res) => {
     return res.status(400).json({ error: "saved boolean is required" });
   }
   const idStr = String(req.params.id);
-  if (req.body.saved) savedJobIds.add(idStr);
-  else savedJobIds.delete(idStr);
+  await db.setJobSaved(idStr, req.body.saved);
 
   const items = await getAggregatedJobs(false);
   const job = items.find(item => String(item.id) === idStr);
@@ -355,13 +335,13 @@ app.patch("/api/jobs/:id", async (req, res) => {
   res.json({ ...job, saved: req.body.saved });
 });
 
-app.get("/api/applications", (_req, res) => res.json(applications));
-app.post("/api/applications", (req, res) => {
+app.get("/api/applications", async (_req, res) => {
+  res.json(await db.listApplications());
+});
+app.post("/api/applications", async (req, res) => {
   const { title, company, date, source, status = "Submitted", logo = "W", tone = "violet" } = req.body || {};
   if (!title || !company) return res.status(400).json({ error: "title and company are required" });
-  const existing = applications.find(item => item.title === title && item.company === company);
-  if (existing) return res.status(200).json(existing);
-  const application = {
+  const payload = {
     id: Date.now(),
     title,
     company,
@@ -371,38 +351,37 @@ app.post("/api/applications", (req, res) => {
     logo,
     tone
   };
-  applications.unshift(application);
-  res.status(201).json(application);
+  const result = await db.createApplication(payload);
+  res.status(result.created ? 201 : 200).json(result.item);
 });
-app.patch("/api/applications/:id", (req, res) => {
-  const application = applications.find(item => item.id === Number(req.params.id));
-  if (!application) return res.status(404).json({ error: "Application not found" });
+app.patch("/api/applications/:id", async (req, res) => {
   const allowed = ["Submitted", "In review", "Interview", "Offer", "Rejected"];
   if (!allowed.includes(req.body?.status)) return res.status(400).json({ error: "Invalid status" });
-  application.status = req.body.status;
-  res.json(application);
+  const updated = await db.updateApplicationStatus(req.params.id, req.body.status);
+  if (!updated) return res.status(404).json({ error: "Application not found" });
+  res.json(updated);
 });
 
-app.get("/api/invoices", (_req, res) => res.json(invoices));
-app.post("/api/invoices", (req, res) => {
+app.get("/api/invoices", async (_req, res) => {
+  res.json(await db.listInvoices());
+});
+app.post("/api/invoices", async (req, res) => {
   const { client, amount, dueDate } = req.body || {};
   if (!client || !Number.isFinite(Number(amount)) || Number(amount) <= 0 || !dueDate) {
     return res.status(400).json({ error: "client, positive amount and dueDate are required" });
   }
-  const invoice = {
-    id: Math.max(100, ...invoices.map(i => i.id)) + 1,
+  const invoice = await db.createInvoice({
     client: String(client).trim(),
     amount: Number(amount),
-    dueDate,
-    status: "Pending"
-  };
-  invoices.unshift(invoice);
+    dueDate
+  });
   res.status(201).json(invoice);
 });
 
 app.post("/api/invoices/:id/reminder-draft", async (req, res) => {
-  const invoice = invoices.find(item => item.id === Number(req.params.id));
+  const invoice = await db.getInvoiceById(req.params.id);
   if (!invoice) return res.status(404).json({ error: "Invoice not found" });
+  const profile = await db.getProfile();
 
   const upiId = process.env.WORKSPHERE_UPI_ID || "alexkumar@upi";
   const upiLink = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(profile.name || "WorkSphere")}&am=${invoice.amount}&cu=INR&tn=${encodeURIComponent(`Invoice WS-${invoice.id}`)}`;
@@ -447,25 +426,15 @@ app.post("/api/resume/analyze", async (req, res) => {
   } catch (err) {
     console.warn("Gemini analysis failed, falling back to local analyzer:", err.message);
   }
-  res.json(analyzeResumeLocally(text, fileName));
+  const profile = await db.getProfile();
+  res.json(analyzeResumeLocally(text, fileName, profile.skills));
 });
 
-app.get("/api/profile", (_req, res) => res.json(profile));
-app.put("/api/profile", (req, res) => {
-  const body = req.body || {};
-  const nextSkills = Array.isArray(body.skills)
-    ? body.skills.map(s => String(s).trim()).filter(Boolean)
-    : profile.skills;
-  profile = {
-    ...profile,
-    ...(typeof body.name === "string" && body.name.trim() ? { name: body.name.trim() } : {}),
-    ...(typeof body.email === "string" ? { email: body.email.trim() } : {}),
-    ...(typeof body.education === "string" ? { education: body.education.trim() } : {}),
-    ...(typeof body.preferredRole === "string" ? { preferredRole: body.preferredRole.trim() } : {}),
-    ...(typeof body.about === "string" ? { about: body.about.trim() } : {}),
-    skills: nextSkills
-  };
-  res.json(profile);
+app.get("/api/profile", async (_req, res) => {
+  res.json(await db.getProfile());
+});
+app.put("/api/profile", async (req, res) => {
+  res.json(await db.updateProfile(req.body || {}));
 });
 
 app.use("/api", (req, res) => res.status(404).json({ error: `Route not found: ${req.method} ${req.originalUrl}` }));
