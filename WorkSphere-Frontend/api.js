@@ -5,8 +5,13 @@
 //    - open your frontend URL once with ?api=https://your-backend.vercel.app
 const DEFAULT_REMOTE_API_URL = "";
 
+let HAS_EXPLICIT_API_OVERRIDE = false;
+
 function resolveInitialApiUrl() {
-  if (window.WORKSPHERE_API_URL) return window.WORKSPHERE_API_URL.replace(/\/+$/, "");
+  if (window.WORKSPHERE_API_URL) {
+    HAS_EXPLICIT_API_OVERRIDE = true;
+    return window.WORKSPHERE_API_URL.replace(/\/+$/, "");
+  }
   try {
     const params = new URLSearchParams(window.location.search);
     const paramApi = params.get("api");
@@ -15,6 +20,7 @@ function resolveInitialApiUrl() {
     } else if (paramApi && /^https?:\/\//i.test(paramApi)) {
       const clean = paramApi.replace(/\/+$/, "");
       localStorage.setItem("worksphere_api_url", clean);
+      HAS_EXPLICIT_API_OVERRIDE = true;
       return clean;
     }
     const saved = localStorage.getItem("worksphere_api_url");
@@ -65,6 +71,7 @@ async function apiRequest(path, options = {}) {
     headers.Authorization = `Bearer ${IN_MEMORY_AUTH_TOKEN}`;
   }
   const response = await fetch(`${API_BASE_URL}${path}`, {
+    cache: "no-store",
     ...options,
     headers
   });
@@ -85,6 +92,23 @@ async function apiRequest(path, options = {}) {
 }
 
 async function checkBackend() {
+  // If localStorage held an old external ?api= URL from a previous session, prefer working same-origin /api.
+  if (!HAS_EXPLICIT_API_OVERRIDE && API_BASE_URL && window.location.protocol !== "file:") {
+    const prevBase = API_BASE_URL;
+    API_BASE_URL = "";
+    try {
+      await apiRequest("/api/health");
+      try {
+        localStorage.removeItem("worksphere_api_url");
+      } catch {
+        // ignore storage errors
+      }
+      document.documentElement.dataset.backend = "connected";
+      return true;
+    } catch {
+      API_BASE_URL = prevBase;
+    }
+  }
   try {
     await apiRequest("/api/health");
     document.documentElement.dataset.backend = "connected";

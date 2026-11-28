@@ -59,6 +59,10 @@ const corsOptions = {
 app.use(cors(corsOptions));
 app.options("*", cors(corsOptions));
 app.use(express.json({ limit: "2mb" }));
+app.use("/api", (_req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  next();
+});
 
 const authRateWindowMs = 15 * 60 * 1000;
 const authRateMaxAttempts = 40;
@@ -167,7 +171,7 @@ function computeMatchScore(job, userSkills) {
   return Math.min(98, base);
 }
 
-async function fetchJsonWithTimeout(url, timeoutMs = 5000) {
+async function fetchJsonWithTimeout(url, timeoutMs = 7000) {
   const res = await fetch(url, {
     headers: { "User-Agent": "WorkSphere-App/1.0", Accept: "application/json" },
     signal: AbortSignal.timeout(timeoutMs)
@@ -386,7 +390,9 @@ async function getAggregatedJobs(forceRefresh = false, userSkills = null) {
     ? liveItems
     : fallbackJobs.map(j => ({ ...j, region: classifyRegion(j.location) }));
 
-  jobsCache = { items: combined, fetchedAt: now, liveSources };
+  // Keep a short cache on partial cold-start results (<100 jobs) so full 500+ listings recover quickly.
+  const cachedAt = liveItems.length >= 100 ? now : now - (JOBS_CACHE_TTL_MS - 20000);
+  jobsCache = { items: combined, fetchedAt: cachedAt, liveSources };
 
   return combined
     .map(j => ({

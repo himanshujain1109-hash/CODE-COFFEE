@@ -1374,13 +1374,18 @@ if (typeof window.initWorkSphereAuthUI === "function") {
   }
   if (!online) return;
   try {
-    const [health, serverJobs, serverApps, serverInvoices, serverProfile] = await Promise.all([
+    const settled = await Promise.allSettled([
       apiRequest("/api/health"),
       apiRequest("/api/jobs"),
       apiRequest("/api/applications"),
       apiRequest("/api/invoices"),
       apiRequest("/api/profile")
     ]);
+    const health = settled[0].status === "fulfilled" ? settled[0].value : null;
+    const serverJobs = settled[1].status === "fulfilled" ? settled[1].value : null;
+    const serverApps = settled[2].status === "fulfilled" ? settled[2].value : null;
+    const serverInvoices = settled[3].status === "fulfilled" ? settled[3].value : null;
+    const serverProfile = settled[4].status === "fulfilled" ? settled[4].value : null;
     applyServerJobs(serverJobs);
     if (Array.isArray(serverApps)) {
       applications.splice(0, applications.length, ...serverApps);
