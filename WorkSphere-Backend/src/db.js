@@ -23,6 +23,7 @@ const memSavedJobIds = new Set(["1", "2", "4"]);
 const memApplications = [...DEFAULT_APPLICATIONS];
 const memInvoices = [...DEFAULT_INVOICES];
 let memProfile = { ...DEFAULT_PROFILE };
+const memUsers = new Map();
 
 function getSupabaseConfig() {
   const url = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
@@ -156,6 +157,24 @@ async function updateApplicationStatus(id, status) {
   }
 }
 
+async function deleteApplication(id) {
+  const numId = Number(id);
+  const idx = memApplications.findIndex(item => item.id === numId);
+  if (idx !== -1) memApplications.splice(idx, 1);
+
+  if (!isSupabaseConfigured()) return idx !== -1;
+  try {
+    const deleted = await supabaseFetch(`applications?id=eq.${numId}`, {
+      method: "DELETE",
+      headers: { Prefer: "return=representation" }
+    });
+    return Array.isArray(deleted) ? deleted.length > 0 : true;
+  } catch (err) {
+    console.warn("Supabase application delete failed:", err.message);
+    return false;
+  }
+}
+
 function mapInvoiceRow(row) {
   return {
     id: Number(row.id),
@@ -230,6 +249,48 @@ async function createInvoice({ client, amount, dueDate }) {
   }
 }
 
+async function updateInvoiceStatus(id, status) {
+  const numId = Number(id);
+  if (!isSupabaseConfigured()) {
+    const inv = memInvoices.find(item => item.id === numId);
+    if (!inv) return null;
+    inv.status = status;
+    return inv;
+  }
+  try {
+    const updated = await supabaseFetch(`invoices?id=eq.${numId}`, {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({ status })
+    });
+    return updated?.[0] ? mapInvoiceRow(updated[0]) : null;
+  } catch (err) {
+    console.warn("Supabase invoice update failed:", err.message);
+    const inv = memInvoices.find(item => item.id === numId);
+    if (!inv) return null;
+    inv.status = status;
+    return inv;
+  }
+}
+
+async function deleteInvoice(id) {
+  const numId = Number(id);
+  const idx = memInvoices.findIndex(item => item.id === numId);
+  if (idx !== -1) memInvoices.splice(idx, 1);
+
+  if (!isSupabaseConfigured()) return idx !== -1;
+  try {
+    const deleted = await supabaseFetch(`invoices?id=eq.${numId}`, {
+      method: "DELETE",
+      headers: { Prefer: "return=representation" }
+    });
+    return Array.isArray(deleted) ? deleted.length > 0 : true;
+  } catch (err) {
+    console.warn("Supabase invoice delete failed:", err.message);
+    return false;
+  }
+}
+
 function mapProfileRow(row) {
   return {
     name: row.name,
@@ -269,6 +330,10 @@ async function updateProfile(body) {
     ...(typeof body.education === "string" ? { education: body.education.trim() } : {}),
     ...(typeof body.preferredRole === "string" ? { preferredRole: body.preferredRole.trim() } : {}),
     ...(typeof body.about === "string" ? { about: body.about.trim() } : {}),
+    ...(typeof body.upiId === "string" ? { upiId: body.upiId.trim() } : {}),
+    ...(typeof body.location === "string" ? { location: body.location.trim() } : {}),
+    ...(typeof body.salaryTarget === "string" ? { salaryTarget: body.salaryTarget.trim() } : {}),
+    ...(body.projects !== undefined ? { projects: Number(body.projects) || 0 } : {}),
     skills: nextSkills
   };
   memProfile = updated;
@@ -296,6 +361,101 @@ async function updateProfile(body) {
   }
 }
 
+function mapUserRow(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    passwordHash: row.password_hash ?? row.passwordHash,
+    isDemo: false,
+    createdAt: row.created_at ?? row.createdAt,
+    profile: row.profile || {}
+  };
+}
+
+async function findUserByEmail(email) {
+  const clean = String(email || "").trim().toLowerCase();
+  if (!clean) return null;
+  if (!isSupabaseConfigured()) return memUsers.get(clean) || null;
+  try {
+    const rows = await supabaseFetch(`users?email=eq.${encodeURIComponent(clean)}&limit=1`);
+    return rows?.[0] ? mapUserRow(rows[0]) : null;
+  } catch (err) {
+    console.warn("Supabase users email lookup failed:", err.message);
+    return memUsers.get(clean) || null;
+  }
+}
+
+async function findUserById(id) {
+  if (!id) return null;
+  if (!isSupabaseConfigured()) {
+    for (const u of memUsers.values()) {
+      if (u.id === id) return u;
+    }
+    return null;
+  }
+  try {
+    const rows = await supabaseFetch(`users?id=eq.${encodeURIComponent(id)}&limit=1`);
+    return rows?.[0] ? mapUserRow(rows[0]) : null;
+  } catch (err) {
+    console.warn("Supabase users id lookup failed:", err.message);
+    for (const u of memUsers.values()) {
+      if (u.id === id) return u;
+    }
+    return null;
+  }
+}
+
+async function createUser(user) {
+  memUsers.set(user.email, user);
+  if (!isSupabaseConfigured()) return user;
+  try {
+    const inserted = await supabaseFetch("users", {
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        password_hash: user.passwordHash,
+        profile: user.profile,
+        created_at: user.createdAt,
+        updated_at: user.createdAt
+      })
+    });
+    return inserted?.[0] ? mapUserRow(inserted[0]) : user;
+  } catch (err) {
+    console.warn("Supabase user insert failed:", err.message);
+    return user;
+  }
+}
+
+async function updateUserProfileById(id, nextProfile) {
+  for (const u of memUsers.values()) {
+    if (u.id === id) {
+      u.profile = nextProfile;
+      u.name = nextProfile.name;
+    }
+  }
+  if (!isSupabaseConfigured()) return nextProfile;
+  try {
+    const updated = await supabaseFetch(`users?id=eq.${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({
+        name: nextProfile.name,
+        profile: nextProfile,
+        updated_at: new Date().toISOString()
+      })
+    });
+    return updated?.[0]?.profile || nextProfile;
+  } catch (err) {
+    console.warn("Supabase user profile update failed:", err.message);
+    return nextProfile;
+  }
+}
+
 module.exports = {
   isSupabaseConfigured,
   getSavedJobIds,
@@ -303,9 +463,16 @@ module.exports = {
   listApplications,
   createApplication,
   updateApplicationStatus,
+  deleteApplication,
   listInvoices,
   getInvoiceById,
   createInvoice,
+  updateInvoiceStatus,
+  deleteInvoice,
   getProfile,
-  updateProfile
+  updateProfile,
+  findUserByEmail,
+  findUserById,
+  createUser,
+  updateUserProfileById
 };

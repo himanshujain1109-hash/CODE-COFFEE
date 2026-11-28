@@ -27,10 +27,23 @@ function resolveInitialApiUrl() {
 }
 
 let API_BASE_URL = resolveInitialApiUrl();
-let IN_MEMORY_AUTH_TOKEN = "";
+const AUTH_STORAGE_KEY = "worksphere_auth_token";
+let IN_MEMORY_AUTH_TOKEN = (() => {
+  try {
+    return sessionStorage.getItem(AUTH_STORAGE_KEY) || "";
+  } catch {
+    return "";
+  }
+})();
 
 function setAuthToken(token) {
   IN_MEMORY_AUTH_TOKEN = typeof token === "string" ? token.trim() : "";
+  try {
+    if (IN_MEMORY_AUTH_TOKEN) sessionStorage.setItem(AUTH_STORAGE_KEY, IN_MEMORY_AUTH_TOKEN);
+    else sessionStorage.removeItem(AUTH_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
 }
 
 function getAuthToken() {
@@ -39,6 +52,11 @@ function getAuthToken() {
 
 function clearAuthToken() {
   IN_MEMORY_AUTH_TOKEN = "";
+  try {
+    sessionStorage.removeItem(AUTH_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
 }
 
 async function apiRequest(path, options = {}) {

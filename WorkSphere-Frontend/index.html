@@ -33,7 +33,7 @@
             <span class="auth-feature-num">01</span>
             <div>
               <strong>Curated opportunity matching</strong>
-              <p>Live listings ranked against your actual skill profile across Adzuna, Remotive, Jobicy, and Arbeitnow.</p>
+              <p>Live listings ranked against your actual skill profile across Jobicy, Remotive, Arbeitnow, Remote OK, Himalayas, and Adzuna.</p>
             </div>
           </li>
           <li>
@@ -56,8 +56,8 @@
       <div class="auth-showcase-footer">
         <div class="auth-metrics" aria-label="Platform highlights">
           <div>
-            <strong>4 boards</strong>
-            <span>Live job feeds</span>
+            <strong>5+ boards</strong>
+            <span>Global live feeds</span>
           </div>
           <div>
             <strong>1 profile</strong>
@@ -371,7 +371,7 @@
       <div class="stats-grid">
         <div class="stat-card"><div class="stat-top"><span>Matched opportunities</span><span class="stat-icon purple"><i data-lucide="target"></i></span></div><div class="stat-number" id="matchedStat">06</div><div class="stat-foot"><span class="trend"><i data-lucide="trending-up"></i> +18%</span> vs. last week</div></div>
         <div class="stat-card"><div class="stat-top"><span>Applications sent</span><span class="stat-icon blue"><i data-lucide="send"></i></span></div><div class="stat-number" id="applicationStat">03</div><div class="stat-foot"><span class="trend"><i data-lucide="trending-up"></i> +2</span> this week</div></div>
-        <div class="stat-card"><div class="stat-top"><span>Profile strength</span><span class="stat-icon green"><i data-lucide="shield-check"></i></span></div><div class="stat-number">78<span class="small-percent">%</span></div><div class="progress"><span style="width:78%"></span></div><div class="stat-foot">Almost there — add 2 projects</div></div>
+        <div class="stat-card"><div class="stat-top"><span>Profile strength</span><span class="stat-icon green"><i data-lucide="shield-check"></i></span></div><div class="stat-number"><span id="profileStrengthNum">78</span><span class="small-percent">%</span></div><div class="progress"><span id="profileStrengthBar" style="width:78%"></span></div><div class="stat-foot" id="profileStrengthFoot">Complete your profile details</div></div>
         <div class="stat-card"><div class="stat-top"><span>Pending invoices</span><span class="stat-icon orange"><i data-lucide="receipt"></i></span></div><div class="stat-number" id="overviewPendingAmount">₹18,500</div><div class="stat-foot" id="overviewPendingFoot"><span class="warning-text">2 invoices</span> awaiting payment</div></div>
       </div>
 
@@ -385,7 +385,7 @@
         <div class="right-column">
           <div class="profile-card">
             <div class="section-heading compact"><div><h2>Your profile</h2><p>Make your profile stand out.</p></div><button class="small-icon" data-page-link="profile"><i data-lucide="arrow-up-right"></i></button></div>
-            <div class="profile-score"><div class="score-ring"><div><strong>78%</strong><span>Complete</span></div></div><div class="score-copy"><strong>Great progress!</strong><p>A few more details can improve your match quality.</p></div></div>
+            <div class="profile-score"><div class="score-ring" id="profileScoreRing"><div><strong id="profileScoreRingText">78%</strong><span>Complete</span></div></div><div class="score-copy"><strong>Profile completeness</strong><p>Your skills &amp; details power live match scores.</p></div></div>
             <div class="profile-check"><span class="check yes"><i data-lucide="check"></i></span> Basic information <span>Done</span></div>
             <div class="profile-check"><span class="check yes"><i data-lucide="check"></i></span> Skills & interests <span>Done</span></div>
             <div class="profile-check"><span class="check no"><i data-lucide="plus"></i></span> Add project portfolio <a data-page-link="profile">Add</a></div>
@@ -399,7 +399,8 @@
 
     <section class="page scroll-section" id="page-find-jobs" data-scroll-page="find-jobs" data-scroll-group="workspace">
       <div class="page-title-row"><div><div class="eyebrow">DISCOVER YOUR NEXT MOVE</div><h1>Find opportunities</h1><p class="muted">Explore roles picked for your skills, interests and goals.</p></div><div class="result-label" id="jobsSourceLabel"><span class="live-dot"></span> Live &amp; demo listings</div></div>
-      <div class="filter-bar"><div class="job-search"><i data-lucide="search"></i><input id="jobSearch" placeholder="Job title, skill or company..." /></div><select id="typeFilter"><option value="all">All types</option><option>Internship</option><option>Full-time</option><option>Freelance</option></select><select id="sourceFilter"><option value="all">All platforms</option><option>Jobicy</option><option>Remotive</option><option>Arbeitnow</option><option>Adzuna</option></select><button class="filter-reset" id="resetFilters"><i data-lucide="rotate-ccw"></i> Reset</button></div>
+      <div class="filter-bar"><div class="job-search"><i data-lucide="search"></i><input id="jobSearch" placeholder="Job title, skill, company or country..." /></div><select id="regionFilter"><option value="all">All regions</option><option>Worldwide</option><option>India</option><option>USA</option><option>Europe</option><option>UK</option><option>Canada</option><option>APAC</option><option>LATAM</option></select><select id="typeFilter"><option value="all">All types</option><option>Internship</option><option>Full-time</option><option>Freelance</option></select><select id="sourceFilter"><option value="all">All platforms</option><option>Jobicy</option><option>Remotive</option><option>Arbeitnow</option><option>Remote OK</option><option>Himalayas</option><option>Adzuna</option></select><button class="filter-reset" id="resetFilters"><i data-lucide="rotate-ccw"></i> Reset</button></div>
+      <div class="region-chips" id="regionChips"></div>
       <div class="results-meta"><span id="resultCount">6 opportunities</span><span>Sorted by <strong>Best match</strong> <i data-lucide="chevron-down"></i></span></div>
       <div class="jobs-grid" id="allJobs"></div>
     </section>
@@ -437,7 +438,7 @@
 
     <section class="page standalone-page" id="page-settings">
       <div class="page-title-row"><div><div class="eyebrow">PREFERENCES</div><h1>Settings</h1><p class="muted">Manage your workspace preferences.</p></div></div>
-      <div class="form-card settings-card"><h2>Notifications</h2><div class="setting-row"><div><strong>Opportunity alerts</strong><p>Get notified about new matching opportunities.</p></div><label class="switch"><input type="checkbox" checked><span></span></label></div><div class="setting-row"><div><strong>Application updates</strong><p>Receive updates when application status changes.</p></div><label class="switch"><input type="checkbox" checked><span></span></label></div><div class="setting-row"><div><strong>Payment reminders</strong><p>Keep track of upcoming and overdue invoices.</p></div><label class="switch"><input type="checkbox"><span></span></label></div></div>
+      <div class="form-card settings-card"><h2>Notifications</h2><div class="setting-row"><div><strong>Opportunity alerts</strong><p>Get notified about new matching opportunities.</p></div><label class="switch"><input type="checkbox" checked><span></span></label></div><div class="setting-row"><div><strong>Application updates</strong><p>Receive updates when application status changes.</p></div><label class="switch"><input type="checkbox" checked><span></span></label></div><div class="setting-row"><div><strong>Payment reminders</strong><p>Keep track of upcoming and overdue invoices.</p></div><label class="switch"><input type="checkbox"><span></span></label></div><div class="setting-row"><div><strong>PayNudge UPI ID</strong><p>Used to generate scannable UPI QR &amp; payment links.</p></div><input id="upiIdInput" placeholder="yourname@upi" style="border:1px solid var(--line);border-radius:7px;padding:8px 10px;font-size:11px;width:180px"></div></div>
     </section>
 
     <footer class="footer"><span>© 2026 WorkSphere</span><span>Built to bring your next opportunity closer <i data-lucide="heart"></i></span></footer>
@@ -446,6 +447,8 @@
 
 <div class="toast" id="toast"><i data-lucide="check-circle-2"></i><span id="toastText">Done</span></div>
 <div class="modal-backdrop" id="modalBackdrop"><div class="modal"><button class="modal-close" id="closeModal"><i data-lucide="x"></i></button><div class="modal-icon"><i data-lucide="sparkles"></i></div><h2 id="modalTitle">Create invoice</h2><p id="modalDesc">Add a new invoice to your PayNudge workspace.</p><div id="modalBody"></div><div class="modal-actions"><button class="secondary-btn" id="cancelModal">Cancel</button><button class="primary-btn" id="confirmModal">Continue</button></div></div></div>
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
 <script src="/api.js"></script>
 <script src="/scroll-spy.js"></script>
 <script src="/auth-validation.js"></script>

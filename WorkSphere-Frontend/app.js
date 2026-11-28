@@ -94,36 +94,73 @@ function renderRecommended() {
   refreshIcons();
 }
 
-let showAllJobs = false;
-const INITIAL_JOBS_VISIBLE = 6;
+let visibleJobsLimit = 18;
+const JOBS_PAGE_SIZE = 24;
+
+function renderRegionChips() {
+  const container = $("#regionChips");
+  if (!container) return;
+  const activeRegion = $("#regionFilter")?.value || "all";
+  const counts = {};
+  for (const j of jobs) {
+    const r = j.region || "Worldwide";
+    counts[r] = (counts[r] || 0) + 1;
+  }
+  const order = ["Worldwide", "Europe", "USA", "India", "UK", "Canada", "APAC", "LATAM"];
+  const chips = [
+    `<button class="region-chip ${activeRegion === "all" ? "active" : ""}" data-region-pick="all">All World (${jobs.length})</button>`,
+    ...order
+      .filter(r => counts[r])
+      .map(
+        r =>
+          `<button class="region-chip ${activeRegion === r ? "active" : ""}" data-region-pick="${escapeHtml(r)}">${escapeHtml(r)} (${counts[r]})</button>`
+      )
+  ];
+  container.innerHTML = chips.join("");
+}
 
 function renderAllJobs() {
   const q = ($("#jobSearch")?.value || "").toLowerCase();
   const type = $("#typeFilter")?.value || "all";
   const source = $("#sourceFilter")?.value || "all";
+  const region = $("#regionFilter")?.value || "all";
+  renderRegionChips();
+
   const list = jobs.filter(
     j =>
       (type === "all" || j.type === type) &&
       (source === "all" || j.source === source) &&
-      `${j.title} ${j.company} ${(j.skills || []).join(" ")}`.toLowerCase().includes(q)
+      (region === "all" || (j.region || "Worldwide") === region) &&
+      `${j.title} ${j.company} ${j.location} ${j.region || ""} ${(j.skills || []).join(" ")}`.toLowerCase().includes(q)
   );
-  $("#resultCount").textContent = `${list.length} opportunities`;
+  $("#resultCount").textContent = `${list.length} opportunities across the world`;
   if (!list.length) {
-    $("#allJobs").innerHTML = `<div class="empty-state">${icon("search")}<strong>No opportunities found</strong>Try changing your search or filters.</div>`;
+    $("#allJobs").innerHTML = `<div class="empty-state">${icon("search")}<strong>No opportunities found</strong>Try changing your search, region, or filters.</div>`;
     refreshIcons();
     return;
   }
-  const hasFilter = Boolean(q || type !== "all" || source !== "all");
-  const visibleList = showAllJobs || hasFilter ? list : list.slice(0, INITIAL_JOBS_VISIBLE);
+  const visibleList = list.slice(0, visibleJobsLimit);
+  const remaining = list.length - visibleList.length;
   const toggleBtn =
-    !hasFilter && list.length > INITIAL_JOBS_VISIBLE
-      ? `<div class="jobs-toggle-wrap"><button class="secondary-btn" id="toggleAllJobsBtn" type="button">${showAllJobs ? `Show fewer opportunities ${icon("chevron-up")}` : `Show all ${list.length} opportunities ${icon("chevron-down")}`}</button></div>`
+    remaining > 0
+      ? `<div class="jobs-toggle-wrap"><button class="secondary-btn" id="loadMoreJobsBtn" type="button">Show ${Math.min(JOBS_PAGE_SIZE, remaining)} more (${remaining} left) ${icon("chevron-down")}</button></div>`
+      : list.length > JOBS_PAGE_SIZE
+      ? `<div class="jobs-toggle-wrap"><button class="secondary-btn" id="collapseJobsBtn" type="button">Show fewer opportunities ${icon("chevron-up")}</button></div>`
       : "";
   $("#allJobs").innerHTML = visibleList.map(jobCard).join("") + toggleBtn;
-  const btn = $("#toggleAllJobsBtn");
-  if (btn) {
-    btn.addEventListener("click", () => {
-      showAllJobs = !showAllJobs;
+
+  const moreBtn = $("#loadMoreJobsBtn");
+  if (moreBtn) {
+    moreBtn.addEventListener("click", () => {
+      visibleJobsLimit += JOBS_PAGE_SIZE;
+      renderAllJobs();
+      scheduleScrollSync();
+    });
+  }
+  const lessBtn = $("#collapseJobsBtn");
+  if (lessBtn) {
+    lessBtn.addEventListener("click", () => {
+      visibleJobsLimit = 18;
       renderAllJobs();
       scheduleScrollSync();
     });
@@ -141,20 +178,24 @@ function renderSaved() {
 }
 
 function renderApplications() {
-  $("#applicationRows").innerHTML = applications
-    .map(
-      a =>
-        `<tr><td><strong>${escapeHtml(a.title)}</strong><br><span class="subtle">${escapeHtml(a.company)}</span></td><td>${escapeHtml(a.date)}</td><td>${escapeHtml(a.source)}</td><td><span class="status ${statusClass(a.status)}">${escapeHtml(a.status)}</span></td><td><button class="table-action" data-status="${a.id}">Update status</button></td></tr>`
-    )
-    .join("");
+  $("#applicationRows").innerHTML = applications.length
+    ? applications
+        .map(
+          a =>
+            `<tr><td><strong>${escapeHtml(a.title)}</strong><br><span class="subtle">${escapeHtml(a.company)}</span></td><td>${escapeHtml(a.date)}</td><td>${escapeHtml(a.source)}</td><td><span class="status ${statusClass(a.status)}">${escapeHtml(a.status)}</span></td><td><div class="action-group"><button class="table-action" data-status="${a.id}">Update status</button><button class="table-action danger" data-del-app="${a.id}">Delete</button></div></td></tr>`
+        )
+        .join("")
+    : `<tr><td colspan="5" style="text-align:center;padding:28px">No applications tracked yet. Apply to any opportunity to add it here.</td></tr>`;
 
-  $("#recentActivity").innerHTML = applications
-    .slice(0, 3)
-    .map(
-      a =>
-        `<div class="activity-row"><div class="company-logo logo-${escapeHtml(a.tone)}">${escapeHtml(a.logo)}</div><div class="activity-detail"><strong>${escapeHtml(a.title)}</strong><span>${escapeHtml(a.company)} · ${escapeHtml(a.date)}</span></div><span class="status ${statusClass(a.status)}">${escapeHtml(a.status)}</span></div>`
-    )
-    .join("");
+  $("#recentActivity").innerHTML = applications.length
+    ? applications
+        .slice(0, 3)
+        .map(
+          a =>
+            `<div class="activity-row"><div class="company-logo logo-${escapeHtml(a.tone)}">${escapeHtml(a.logo)}</div><div class="activity-detail"><strong>${escapeHtml(a.title)}</strong><span>${escapeHtml(a.company)} · ${escapeHtml(a.date)}</span></div><span class="status ${statusClass(a.status)}">${escapeHtml(a.status)}</span></div>`
+        )
+        .join("")
+    : `<div class="activity-row"><div class="activity-detail"><strong>No applications yet</strong><span>Apply to a role to start tracking your progress.</span></div></div>`;
 
   $("#trackerTotal").textContent = applications.length;
   $("#trackerReview").textContent = applications.filter(a => a.status === "In review").length;
@@ -165,16 +206,18 @@ function renderApplications() {
 }
 
 function renderInvoices() {
-  $("#invoiceRows").innerHTML = invoices
-    .map(inv => {
-      const cls = inv.status === "Overdue" ? "overdue" : inv.status === "Paid" ? "paid" : "pending";
-      const actionHtml =
-        inv.status === "Paid"
-          ? `<span class="subtle">Completed</span>`
-          : `<button class="table-action nudge-btn" data-nudge="${inv.id}">Draft nudge</button>`;
-      return `<tr><td><strong>#WS-${inv.id}</strong></td><td>${escapeHtml(inv.client)}</td><td>₹${Number(inv.amount).toLocaleString("en-IN")}</td><td>${escapeHtml(formatDateDisplay(inv.dueDate))}</td><td><span class="status ${cls}">${escapeHtml(inv.status)}</span></td><td>${actionHtml}</td></tr>`;
-    })
-    .join("");
+  $("#invoiceRows").innerHTML = invoices.length
+    ? invoices
+        .map(inv => {
+          const cls = inv.status === "Overdue" ? "overdue" : inv.status === "Paid" ? "paid" : "pending";
+          const actionHtml =
+            inv.status === "Paid"
+              ? `<div class="action-group"><span class="subtle">Completed</span><button class="table-action danger" data-del-inv="${inv.id}">Delete</button></div>`
+              : `<div class="action-group"><button class="table-action nudge-btn" data-nudge="${inv.id}">Draft nudge</button><button class="table-action success" data-paid-inv="${inv.id}">Mark paid</button><button class="table-action danger" data-del-inv="${inv.id}">Delete</button></div>`;
+          return `<tr><td><strong>#WS-${inv.id}</strong></td><td>${escapeHtml(inv.client)}</td><td>₹${Number(inv.amount).toLocaleString("en-IN")}</td><td>${escapeHtml(formatDateDisplay(inv.dueDate))}</td><td><span class="status ${cls}">${escapeHtml(inv.status)}</span></td><td>${actionHtml}</td></tr>`;
+        })
+        .join("")
+    : `<tr><td colspan="6" style="text-align:center;padding:28px">No invoices yet. Click "Create invoice" to add one.</td></tr>`;
 
   const recoverableList = invoices.filter(i => i.status !== "Paid");
   const paidList = invoices.filter(i => i.status === "Paid");
@@ -231,6 +274,25 @@ function renderProfile() {
   $("#overviewSkillTags").innerHTML = (profile.skills || [])
     .map(s => `<span>${escapeHtml(s)}</span>`)
     .join("");
+
+  const checks = [
+    Boolean(profile.name && profile.name.trim()),
+    Boolean(profile.email && profile.email.includes("@")),
+    Boolean(profile.education && profile.education.trim()),
+    Boolean(profile.preferredRole && profile.preferredRole.trim()),
+    Array.isArray(profile.skills) && profile.skills.length >= 3,
+    Boolean(profile.about && profile.about.trim().length >= 20)
+  ];
+  const strength = Math.round((checks.filter(Boolean).length / checks.length) * 100);
+  if ($("#profileStrengthNum")) $("#profileStrengthNum").textContent = strength;
+  if ($("#profileStrengthBar")) $("#profileStrengthBar").style.width = `${strength}%`;
+  if ($("#profileStrengthFoot")) {
+    $("#profileStrengthFoot").textContent = strength === 100 ? "Profile complete!" : "Update My profile to boost matches";
+  }
+  if ($("#profileScoreRingText")) $("#profileScoreRingText").textContent = `${strength}%`;
+  if ($("#profileScoreRing")) {
+    $("#profileScoreRing").style.background = `conic-gradient(#7668e9 0 ${strength}%, #eeedf7 ${strength}%)`;
+  }
 }
 
 function renderResumeAnalysis(result) {
@@ -835,45 +897,137 @@ document.addEventListener("click", async e => {
     showToast("Application status updated");
   }
 
+  const delApp = e.target.closest("[data-del-app]");
+  if (delApp) {
+    const idVal = +delApp.dataset.delApp;
+    const idx = applications.findIndex(x => x.id === idVal);
+    if (idx === -1) return;
+    applications.splice(idx, 1);
+    renderApplications();
+    if (document.documentElement.dataset.backend === "connected") {
+      apiRequest(`/api/applications/${idVal}`, { method: "DELETE" }).catch(err =>
+        console.warn("Backend application delete failed", err)
+      );
+    }
+    showToast("Application removed");
+  }
+
+  const paidInv = e.target.closest("[data-paid-inv]");
+  if (paidInv) {
+    const idVal = +paidInv.dataset.paidInv;
+    const inv = invoices.find(x => x.id === idVal);
+    if (!inv) return;
+    inv.status = "Paid";
+    renderInvoices();
+    if (document.documentElement.dataset.backend === "connected") {
+      apiRequest(`/api/invoices/${idVal}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: "Paid" })
+      }).catch(err => console.warn("Backend invoice update failed", err));
+    }
+    showToast("Invoice marked as Paid");
+  }
+
+  const delInv = e.target.closest("[data-del-inv]");
+  if (delInv) {
+    const idVal = +delInv.dataset.delInv;
+    const idx = invoices.findIndex(x => x.id === idVal);
+    if (idx === -1) return;
+    invoices.splice(idx, 1);
+    renderInvoices();
+    if (document.documentElement.dataset.backend === "connected") {
+      apiRequest(`/api/invoices/${idVal}`, { method: "DELETE" }).catch(err =>
+        console.warn("Backend invoice delete failed", err)
+      );
+    }
+    showToast("Invoice deleted");
+  }
+
   const nudge = e.target.closest("[data-nudge]");
   if (nudge) {
     const inv = invoices.find(x => x.id === +nudge.dataset.nudge);
     if (!inv) return;
+    const savedUpi = ($("#upiIdInput")?.value || localStorage.getItem("worksphere_upi_id") || "alexkumar@upi").trim();
     let draftText = `Hello ${inv.client}, this is a friendly reminder regarding invoice #WS-${inv.id} for ₹${Number(inv.amount).toLocaleString("en-IN")}, due on ${inv.dueDate}. Please let me know if you need the invoice details again. Thank you.`;
-    let upiLink = `upi://pay?pa=alexkumar@upi&pn=${encodeURIComponent(profile.name || "WorkSphere")}&am=${inv.amount}&cu=INR&tn=${encodeURIComponent(`Invoice WS-${inv.id}`)}`;
+    let upiLink = `upi://pay?pa=${encodeURIComponent(savedUpi)}&pn=${encodeURIComponent(profile.name || "WorkSphere")}&am=${inv.amount}&cu=INR&tn=${encodeURIComponent(`Invoice WS-${inv.id}`)}`;
+    let qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(upiLink)}`;
     if (document.documentElement.dataset.backend === "connected") {
       try {
-        const res = await apiRequest(`/api/invoices/${inv.id}/reminder-draft`, { method: "POST" });
+        const res = await apiRequest(`/api/invoices/${inv.id}/reminder-draft`, {
+          method: "POST",
+          body: JSON.stringify({ upiId: savedUpi })
+        });
         if (res && res.draft) draftText = res.draft;
         if (res && res.upiLink) upiLink = res.upiLink;
+        if (res && res.qrUrl) qrUrl = res.qrUrl;
       } catch (err) {
         console.warn("Backend reminder draft failed", err);
       }
     }
     openModal(
-      "Draft payment reminder",
-      `Review this reminder for #WS-${inv.id} (${inv.client}).`,
-      `<div class="notice">${escapeHtml(draftText)}</div><p class="subtle" style="margin-top:10px;word-break:break-all"><strong>UPI Payment Link:</strong> ${escapeHtml(upiLink)}</p><p class="subtle" style="margin-top:8px">Click Continue to copy the reminder + UPI link to clipboard.</p>`,
+      "Payment reminder & UPI QR",
+      `Review reminder for #WS-${inv.id} (${inv.client}).`,
+      `<div class="notice">${escapeHtml(draftText)}</div>
+      <div style="text-align:center;margin:12px 0"><img src="${escapeHtml(qrUrl)}" alt="UPI QR" style="width:130px;height:130px;border-radius:8px;border:1px solid var(--line);background:#fff;padding:6px"></div>
+      <p class="subtle" style="word-break:break-all"><strong>UPI Link:</strong> ${escapeHtml(upiLink)}</p>
+      <label class="modal-field">Send via Resend Email (optional)<input id="nudgeEmail" type="email" placeholder="client@example.com"></label>`,
       async () => {
+        const toEmail = $("#nudgeEmail")?.value?.trim();
+        if (toEmail && document.documentElement.dataset.backend === "connected") {
+          try {
+            const sendRes = await apiRequest(`/api/invoices/${inv.id}/reminder-draft`, {
+              method: "POST",
+              body: JSON.stringify({ toEmail, upiId: savedUpi })
+            });
+            if (sendRes?.sent) {
+              showToast(`Reminder email sent to ${toEmail}`);
+              return true;
+            }
+          } catch (err) {
+            console.warn("Email send failed", err);
+          }
+        }
         try {
           await navigator.clipboard?.writeText(`${draftText}\n\nPay via UPI: ${upiLink}`);
         } catch {
           // clipboard may be blocked in non-HTTPS contexts
         }
-        showToast("Reminder draft & UPI link copied");
+        showToast(toEmail ? "Copied draft (add RESEND_API_KEY to send emails)" : "Reminder draft & UPI link copied");
         return true;
       }
     );
   }
 });
 
-$("#jobSearch").addEventListener("input", renderAllJobs);
-$("#typeFilter").addEventListener("change", renderAllJobs);
-$("#sourceFilter").addEventListener("change", renderAllJobs);
+$("#jobSearch").addEventListener("input", () => {
+  visibleJobsLimit = 18;
+  renderAllJobs();
+});
+$("#regionFilter")?.addEventListener("change", () => {
+  visibleJobsLimit = 18;
+  renderAllJobs();
+});
+$("#typeFilter").addEventListener("change", () => {
+  visibleJobsLimit = 18;
+  renderAllJobs();
+});
+$("#sourceFilter").addEventListener("change", () => {
+  visibleJobsLimit = 18;
+  renderAllJobs();
+});
+$("#regionChips")?.addEventListener("click", e => {
+  const chip = e.target.closest("[data-region-pick]");
+  if (!chip || !$("#regionFilter")) return;
+  $("#regionFilter").value = chip.dataset.regionPick;
+  visibleJobsLimit = 18;
+  renderAllJobs();
+});
 $("#resetFilters").addEventListener("click", () => {
   $("#jobSearch").value = "";
+  if ($("#regionFilter")) $("#regionFilter").value = "all";
   $("#typeFilter").value = "all";
   $("#sourceFilter").value = "all";
+  visibleJobsLimit = 18;
   renderAllJobs();
 });
 
@@ -881,9 +1035,34 @@ $("#globalSearch").addEventListener("keydown", e => {
   if (e.key === "Enter") {
     navigate("find-jobs");
     $("#jobSearch").value = e.target.value;
+    visibleJobsLimit = 18;
     renderAllJobs();
   }
 });
+
+async function extractResumeFileText(file) {
+  const lower = file.name.toLowerCase();
+  if (lower.endsWith(".pdf") && window.pdfjsLib) {
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+      "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
+    const buf = await file.arrayBuffer();
+    const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
+    let out = "";
+    for (let i = 1; i <= Math.min(pdf.numPages, 6); i++) {
+      const page = await pdf.getPage(i);
+      const tc = await page.getTextContent();
+      out += tc.items.map(it => it.str).join(" ") + "\n";
+    }
+    return out.trim();
+  }
+  if (lower.endsWith(".docx") && window.mammoth) {
+    const buf = await file.arrayBuffer();
+    const res = await window.mammoth.extractRawText({ arrayBuffer: buf });
+    return (res.value || "").trim();
+  }
+  const raw = await file.text();
+  return raw.replace(/[^\x20-\x7E\r\n]/g, " ").replace(/\s+/g, " ").trim();
+}
 
 $("#resumeFile").addEventListener("change", async e => {
   const f = e.target.files[0];
@@ -895,18 +1074,24 @@ $("#resumeFile").addEventListener("change", async e => {
   }
   $("#fileName").textContent = f.name;
   try {
-    const raw = await f.text();
-    const readable = raw.replace(/[^\x20-\x7E\r\n]/g, " ").replace(/\s+/g, " ").trim();
-    if (readable.length >= 40) {
+    const readable = await extractResumeFileText(f);
+    if (readable.length >= 25) {
       $("#resumeText").value = readable.slice(0, 6000);
       await runResumeAnalysis(readable, f.name);
     } else {
-      showToast("File selected — paste resume text below for binary PDFs");
+      showToast("Could not extract enough text — paste resume text below");
     }
   } catch {
     showToast("File selected — paste resume text below to analyze");
   }
 });
+
+if ($("#upiIdInput")) {
+  $("#upiIdInput").value = localStorage.getItem("worksphere_upi_id") || "";
+  $("#upiIdInput").addEventListener("input", e => {
+    localStorage.setItem("worksphere_upi_id", e.target.value.trim());
+  });
+}
 
 $("#analyzeResumeBtn").addEventListener("click", () => {
   runResumeAnalysis($("#resumeText").value, $("#fileName").textContent);
@@ -1089,6 +1274,29 @@ function playOverviewEntrance() {
   }
 }
 
+function applyServerJobs(serverJobs) {
+  if (!Array.isArray(serverJobs) || !serverJobs.length) return;
+  jobs.splice(0, jobs.length, ...serverJobs);
+  const sources = [...new Set(serverJobs.map(j => j.source))];
+  const label = document.getElementById("jobsSourceLabel");
+  if (label) {
+    label.innerHTML = `<span class="live-dot"></span> Live: ${escapeHtml(sources.join(", "))}`;
+  }
+  renderRecommended();
+  renderAllJobs();
+  renderSaved();
+}
+
+async function refreshJobsForCurrentUser() {
+  try {
+    const serverJobs = await apiRequest("/api/jobs");
+    applyServerJobs(serverJobs);
+    refreshIcons();
+  } catch (error) {
+    console.warn("Could not refresh jobs for signed-in user:", error);
+  }
+}
+
 if (typeof window.initWorkSphereAuthUI === "function") {
   authController = window.initWorkSphereAuthUI({
     onAuthenticated(user) {
@@ -1111,6 +1319,9 @@ if (typeof window.initWorkSphereAuthUI === "function") {
       window.scrollTo({ top: 0, behavior: "auto" });
       playOverviewEntrance();
       scheduleScrollSync();
+      if (user && !user.isDemo && typeof getAuthToken === "function" && getAuthToken()) {
+        refreshJobsForCurrentUser();
+      }
     },
     onSignedOut() {
       currentAuthUser = null;
@@ -1145,17 +1356,7 @@ if (typeof window.initWorkSphereAuthUI === "function") {
       apiRequest("/api/invoices"),
       apiRequest("/api/profile")
     ]);
-    if (Array.isArray(serverJobs) && serverJobs.length) {
-      jobs.splice(0, jobs.length, ...serverJobs);
-      const sources = [...new Set(serverJobs.map(j => j.source))];
-      const label = document.getElementById("jobsSourceLabel");
-      if (label) {
-        label.innerHTML = `<span class="live-dot"></span> Live: ${escapeHtml(sources.join(", "))}`;
-      }
-      renderRecommended();
-      renderAllJobs();
-      renderSaved();
-    }
+    applyServerJobs(serverJobs);
     if (Array.isArray(serverApps)) {
       applications.splice(0, applications.length, ...serverApps);
       renderApplications();
@@ -1164,7 +1365,8 @@ if (typeof window.initWorkSphereAuthUI === "function") {
       invoices.splice(0, invoices.length, ...serverInvoices);
       renderInvoices();
     }
-    if (serverProfile && serverProfile.name && (!currentAuthUser || currentAuthUser.isDemo)) {
+    const hasAuthToken = typeof getAuthToken === "function" && Boolean(getAuthToken());
+    if (serverProfile && serverProfile.name && !hasAuthToken && (!currentAuthUser || currentAuthUser.isDemo)) {
       profile = serverProfile;
       renderProfile();
     }

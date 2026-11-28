@@ -111,11 +111,12 @@ function sanitizeUser(user) {
   };
 }
 
-function createAuthService({ secret, nowFn = () => Date.now(), demoProfile } = {}) {
+function createAuthService({ secret, nowFn = () => Date.now(), demoProfile, stateless = false } = {}) {
   const signingKey = secret || crypto.randomBytes(32).toString("hex");
   const usersByEmail = new Map();
   const usersById = new Map();
   const activeSessions = new Map();
+  const revokedSessions = new Set();
 
   const initialDemoProfile = demoProfile || {
     name: "Alex Kumar",
@@ -146,7 +147,15 @@ function createAuthService({ secret, nowFn = () => Date.now(), demoProfile } = {
     const sid = crypto.randomBytes(16).toString("hex");
     const iat = nowFn();
     const exp = iat + TOKEN_TTL_MS;
-    const payload = { sid, sub: user.id, email: user.email, iat, exp };
+    const payload = {
+      sid,
+      sub: user.id,
+      email: user.email,
+      name: user.name,
+      isDemo: Boolean(user.isDemo),
+      iat,
+      exp
+    };
     const payloadB64 = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
     const sig = signPayload(payloadB64);
     const token = `${payloadB64}.${sig}`;
@@ -172,14 +181,54 @@ function createAuthService({ secret, nowFn = () => Date.now(), demoProfile } = {
         activeSessions.delete(payload.sid);
         return null;
       }
-      const session = activeSessions.get(payload.sid);
-      if (!session || session.userId !== payload.sub) return null;
-      const user = usersById.get(payload.sub);
-      if (!user) return null;
-      return { sessionId: payload.sid, user: sanitizeUser(user) };
+      if (revokedSessions.has(payload.sid)) return null;
+
+      if (!stateless) {
+        const session = activeSessions.get(payload.sid);
+        if (!session || session.userId !== payload.sub) return null;
+        const user = usersById.get(payload.sub);
+        if (!user) return null;
+        return { sessionId: payload.sid, user: sanitizeUser(user) };
+      }
+
+      const cachedUser = usersById.get(payload.sub);
+      if (cachedUser) {
+        return { sessionId: payload.sid, user: sanitizeUser(cachedUser) };
+      }
+      return {
+        sessionId: payload.sid,
+        user: {
+          id: payload.sub,
+          name: payload.name || "WorkSphere User",
+          email: payload.email || "",
+          isDemo: Boolean(payload.isDemo),
+          profile: null
+        }
+      };
     } catch {
       return null;
     }
+  }
+
+  function buildNewUserRecord({ name, email, password, preferredRole }) {
+    const id = `user_${crypto.randomBytes(8).toString("hex")}`;
+    const roleLabel = preferredRole || "Software & Product Specialist";
+    return {
+      id,
+      name,
+      email,
+      passwordHash: hashPassword(password),
+      isDemo: false,
+      createdAt: new Date(nowFn()).toISOString(),
+      profile: {
+        name,
+        email,
+        education: "Add your education",
+        preferredRole: roleLabel,
+        skills: ["JavaScript", "SQL", "Product Strategy"],
+        about: `${name} is building their next chapter on WorkSphere as a ${roleLabel}.`
+      }
+    };
   }
 
   function signUp(input) {
@@ -197,26 +246,9 @@ function createAuthService({ secret, nowFn = () => Date.now(), demoProfile } = {
       };
     }
 
-    const id = `user_${crypto.randomBytes(8).toString("hex")}`;
-    const roleLabel = preferredRole || "Software & Product Specialist";
-    const newUser = {
-      id,
-      name,
-      email,
-      passwordHash: hashPassword(password),
-      isDemo: false,
-      createdAt: new Date(nowFn()).toISOString(),
-      profile: {
-        name,
-        email,
-        education: "Add your education",
-        preferredRole: roleLabel,
-        skills: ["JavaScript", "SQL", "Product Strategy"],
-        about: `${name} is building their next chapter on WorkSphere as a ${roleLabel}.`
-      }
-    };
+    const newUser = buildNewUserRecord({ name, email, password, preferredRole });
     usersByEmail.set(email, newUser);
-    usersById.set(id, newUser);
+    usersById.set(newUser.id, newUser);
 
     const session = issueToken(newUser);
     return {
@@ -268,6 +300,7 @@ function createAuthService({ secret, nowFn = () => Date.now(), demoProfile } = {
     const verified = verifyToken(token);
     if (verified) {
       activeSessions.delete(verified.sessionId);
+      revokedSessions.add(verified.sessionId);
       return { ok: true, revoked: true };
     }
     return { ok: true, revoked: false };
@@ -305,10 +338,13 @@ function createAuthService({ secret, nowFn = () => Date.now(), demoProfile } = {
     signUp,
     signIn,
     signInDemo,
+    issueToken,
     verifyToken,
     signOut,
     getUserProfile,
-    updateUserProfile
+    updateUserProfile,
+    buildNewUserRecord,
+    sanitizeUser
   };
 }
 

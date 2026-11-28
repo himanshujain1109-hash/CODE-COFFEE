@@ -41,36 +41,20 @@ create table if not exists public.profiles (
   updated_at timestamptz not null default now()
 );
 
+create table if not exists public.users (
+  id text primary key,
+  name text not null,
+  email text not null unique,
+  password_hash text not null,
+  profile jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_users_email on public.users (email);
+
 alter table public.applications enable row level security;
 alter table public.invoices enable row level security;
 alter table public.saved_jobs enable row level security;
 alter table public.profiles enable row level security;
-
--- Seed initial demo records (safe to re-run)
-insert into public.applications (id, title, company, date, source, status, logo, tone) values
-  (1, 'Data Analyst Intern', 'Nova Analytics', '24 Nov 2026', 'Adzuna', 'Interview', 'N', 'violet'),
-  (2, 'Junior Python Developer', 'Stackloop', '21 Nov 2026', 'Jobicy', 'In review', 'S', 'blue'),
-  (3, 'Business Intelligence Intern', 'FinEdge', '19 Nov 2026', 'Adzuna', 'Submitted', 'F', 'orange')
-on conflict (id) do nothing;
-
-insert into public.invoices (id, client, amount, due_date, status) values
-  (104, 'Bright Studio', 8500, '2026-11-12', 'Overdue'),
-  (103, 'Pixel Works', 10000, '2026-11-30', 'Pending'),
-  (102, 'Northstar Co.', 12000, '2026-11-05', 'Paid')
-on conflict (id) do nothing;
-
-select setval(pg_get_serial_sequence('public.invoices', 'id'), coalesce((select max(id) from public.invoices), 104));
-
-insert into public.saved_jobs (job_id) values ('1'), ('2'), ('4')
-on conflict (job_id) do nothing;
-
-insert into public.profiles (id, name, email, education, preferred_role, skills, about) values (
-  1,
-  'Alex Kumar',
-  'alex@example.com',
-  'B.Tech Computer Science',
-  'Data Analyst / Python Developer',
-  '["Python", "SQL", "Data Analysis", "Excel", "React", "Power BI"]'::jsonb,
-  'Curious B.Tech student interested in building useful products and solving problems with data and technology.'
-)
-on conflict (id) do nothing;
+alter table public.users enable row level security;

@@ -1,16 +1,30 @@
 require("dotenv").config();
 const path = require("path");
+const crypto = require("crypto");
 const express = require("express");
 const cors = require("cors");
 const db = require("./db");
-const { createAuthService } = require("./auth");
+const {
+  createAuthService,
+  validateSignUpInput,
+  validateSignInInput,
+  verifyPassword
+} = require("./auth");
 const app = express();
 
 const PORT = process.env.PORT || 5000;
 const FRONTEND_DIR = path.join(__dirname, "../../WorkSphere-Frontend");
 
+const resolvedAuthSecret =
+  process.env.AUTH_SESSION_SECRET ||
+  crypto
+    .createHash("sha256")
+    .update(process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_URL || "worksphere-session-fallback")
+    .digest("hex");
+
 const authService = createAuthService({
-  secret: process.env.AUTH_SESSION_SECRET || undefined
+  secret: resolvedAuthSecret,
+  stateless: true
 });
 
 const configuredOrigins = String(process.env.FRONTEND_ORIGIN || "")
@@ -69,19 +83,26 @@ function extractBearerToken(req) {
   return match ? match[1].trim() : "";
 }
 
-function attachAuthUser(req, _res, next) {
+async function attachAuthUser(req, _res, next) {
   const token = extractBearerToken(req);
   if (token) {
     const verified = authService.verifyToken(token);
     if (verified) {
-      req.authUser = verified.user;
+      let user = verified.user;
+      if (user && !user.isDemo && !user.profile) {
+        const dbUser = await db.findUserById(user.id);
+        if (dbUser) user = authService.sanitizeUser(dbUser);
+      }
+      req.authUser = user;
       req.authToken = token;
     }
   }
   next();
 }
 
-app.use(attachAuthUser);
+app.use((req, res, next) => {
+  attachAuthUser(req, res, next).catch(next);
+});
 
 const fallbackJobs = [
   { id: 1, title: "Data Analyst Intern", company: "Nova Analytics", source: "Adzuna", type: "Internship", location: "Remote · India", salary: "₹12k–18k / mo", match: 96, skills: ["SQL", "Excel", "Python"], logo: "N", tone: "violet", saved: true, url: "" },
@@ -124,6 +145,19 @@ function pickTone(seed) {
   return TONES[sum % TONES.length];
 }
 
+function classifyRegion(location) {
+  const loc = String(location || "").toLowerCase();
+  if (!loc || loc.includes("worldwide") || loc.includes("anywhere") || loc === "remote") return "Worldwide";
+  if (loc.includes("india") || loc.includes("bengaluru") || loc.includes("bangalore") || loc.includes("mumbai") || loc.includes("delhi") || loc.includes("pune") || loc.includes("hyderabad")) return "India";
+  if (loc.includes("usa") || loc.includes("united states") || loc.includes("us ") || loc === "us" || loc.includes("new york") || loc.includes("san francisco") || loc.includes("austin") || loc.includes("americas")) return "USA";
+  if (loc.includes("uk") || loc.includes("united kingdom") || loc.includes("london")) return "UK";
+  if (loc.includes("canada") || loc.includes("toronto") || loc.includes("vancouver")) return "Canada";
+  if (loc.includes("apac") || loc.includes("australia") || loc.includes("singapore") || loc.includes("japan") || loc.includes("asia")) return "APAC";
+  if (loc.includes("latam") || loc.includes("brazil") || loc.includes("mexico") || loc.includes("latin america")) return "LATAM";
+  if (loc.includes("europe") || loc.includes("emea") || loc.includes("germany") || loc.includes("berlin") || loc.includes("munich") || loc.includes("stuttgart") || loc.includes("france") || loc.includes("spain") || loc.includes("netherlands") || loc.includes("poland") || loc.includes("austria") || loc.includes("switzerland")) return "Europe";
+  return "Worldwide";
+}
+
 function computeMatchScore(job, userSkills) {
   const haystack = `${job.title} ${(job.skills || []).join(" ")} ${job.description || ""}`.toLowerCase();
   const normalizedSkills = (userSkills || []).map(s => s.toLowerCase()).filter(Boolean);
@@ -143,7 +177,7 @@ async function fetchJsonWithTimeout(url, timeoutMs = 5000) {
 }
 
 async function fetchJobicyJobs() {
-  const data = await fetchJsonWithTimeout("https://jobicy.com/api/jobs?count=10");
+  const data = await fetchJsonWithTimeout("https://jobicy.com/api/jobs?count=100");
   return (data.jobs || []).map(item => {
     const company = decodeHtml(item.companyName) || "Company";
     const title = decodeHtml(item.jobTitle);
@@ -151,15 +185,17 @@ async function fetchJobicyJobs() {
     const salary = hasSalary
       ? `${item.salaryCurrency || "$"}${Number(item.salaryMin).toLocaleString()}–${Number(item.salaryMax).toLocaleString()}`
       : "Competitive";
+    const jobTypes = Array.isArray(item.jobType) ? item.jobType : [item.jobType].filter(Boolean);
+    const jobIndustries = Array.isArray(item.jobIndustry) ? item.jobIndustry : [item.jobIndustry].filter(Boolean);
     return {
       id: `jobicy-${item.id}`,
       title,
       company,
       source: "Jobicy",
-      type: normalizeJobType((item.jobType || [])[0]),
+      type: normalizeJobType(jobTypes[0]),
       location: decodeHtml(item.jobGeo) || "Remote",
       salary,
-      skills: (item.jobIndustry || []).slice(0, 3).map(decodeHtml).filter(Boolean),
+      skills: jobIndustries.slice(0, 3).map(decodeHtml).filter(Boolean),
       description: decodeHtml(item.jobExcerpt),
       logo: company[0]?.toUpperCase() || "J",
       tone: pickTone(company),
@@ -169,7 +205,7 @@ async function fetchJobicyJobs() {
 }
 
 async function fetchRemotiveJobs() {
-  const data = await fetchJsonWithTimeout("https://remotive.com/api/remote-jobs?limit=10");
+  const data = await fetchJsonWithTimeout("https://remotive.com/api/remote-jobs?limit=100");
   return (data.jobs || []).map(item => {
     const company = decodeHtml(item.company_name) || "Company";
     const title = decodeHtml(item.title);
@@ -192,7 +228,7 @@ async function fetchRemotiveJobs() {
 
 async function fetchArbeitnowJobs() {
   const data = await fetchJsonWithTimeout("https://www.arbeitnow.com/api/job-board-api");
-  return (data.data || []).slice(0, 10).map(item => {
+  return (data.data || []).map(item => {
     const company = decodeHtml(item.company_name) || "Company";
     const title = decodeHtml(item.title);
     return {
@@ -201,7 +237,7 @@ async function fetchArbeitnowJobs() {
       company,
       source: "Arbeitnow",
       type: normalizeJobType((item.job_types || [])[0]),
-      location: item.remote ? `Remote · ${decodeHtml(item.location) || "Europe"}` : decodeHtml(item.location) || "Remote",
+      location: item.remote ? `Remote · ${decodeHtml(item.location) || "Europe"}` : decodeHtml(item.location) || "Europe",
       salary: "Competitive",
       skills: (item.tags || []).slice(0, 3).map(decodeHtml).filter(Boolean),
       description: decodeHtml(item.description).slice(0, 220),
@@ -212,12 +248,77 @@ async function fetchArbeitnowJobs() {
   });
 }
 
+async function fetchRemoteOkJobs() {
+  const data = await fetchJsonWithTimeout("https://remoteok.com/api");
+  if (!Array.isArray(data)) return [];
+  return data
+    .slice(1)
+    .filter(item => item && item.position && item.company)
+    .map(item => {
+      const company = decodeHtml(item.company) || "Company";
+      const title = decodeHtml(item.position);
+      const hasSalary = item.salary_min && item.salary_max;
+      const salary = hasSalary
+        ? `$${Math.round(Number(item.salary_min) / 1000)}k–$${Math.round(Number(item.salary_max) / 1000)}k / yr`
+        : "Competitive";
+      return {
+        id: `remoteok-${item.id || item.slug}`,
+        title,
+        company,
+        source: "Remote OK",
+        type: normalizeJobType((item.tags || []).join(" ")),
+        location: decodeHtml(item.location) || "Remote · Worldwide",
+        salary,
+        skills: (item.tags || []).slice(0, 3).map(decodeHtml).filter(Boolean),
+        description: decodeHtml(item.description).slice(0, 220),
+        logo: company[0]?.toUpperCase() || "R",
+        tone: pickTone(company),
+        url: item.apply_url || item.url || ""
+      };
+    });
+}
+
+async function fetchHimalayasJobs() {
+  const offsets = [0, 20, 40];
+  const pages = await Promise.allSettled(
+    offsets.map(offset => fetchJsonWithTimeout(`https://himalayas.app/jobs/api?limit=20&offset=${offset}`))
+  );
+  return pages
+    .filter(p => p.status === "fulfilled" && Array.isArray(p.value?.jobs))
+    .flatMap(p => p.value.jobs)
+    .map(item => {
+      const company = decodeHtml(item.companyName) || "Company";
+      const title = decodeHtml(item.title);
+      const locs = Array.isArray(item.locationRestrictions) && item.locationRestrictions.length
+        ? item.locationRestrictions.join(", ")
+        : "Remote · Worldwide";
+      const salary =
+        item.minSalary && item.maxSalary
+          ? `${item.currency || "$"}${Number(item.minSalary).toLocaleString()}–${Number(item.maxSalary).toLocaleString()}`
+          : "Competitive";
+      return {
+        id: `himalayas-${item.guid || item.slug || `${company}-${title}`}`,
+        title,
+        company,
+        source: "Himalayas",
+        type: normalizeJobType(item.employmentType),
+        location: locs,
+        salary,
+        skills: (item.categories || []).slice(0, 3).map(c => decodeHtml(c).replace(/-/g, " ")).filter(Boolean),
+        description: decodeHtml(item.excerpt).slice(0, 220),
+        logo: company[0]?.toUpperCase() || "H",
+        tone: pickTone(company),
+        url: item.applicationLink || ""
+      };
+    });
+}
+
 async function fetchAdzunaJobs(preferredRole) {
   const appId = process.env.ADZUNA_APP_ID;
   const appKey = process.env.ADZUNA_APP_KEY;
   if (!appId || !appKey) return [];
   const query = encodeURIComponent(preferredRole || "developer");
-  const url = `https://api.adzuna.com/v1/api/jobs/in/search/1?app_id=${encodeURIComponent(appId)}&app_key=${encodeURIComponent(appKey)}&results_per_page=8&what=${query}`;
+  const url = `https://api.adzuna.com/v1/api/jobs/in/search/1?app_id=${encodeURIComponent(appId)}&app_key=${encodeURIComponent(appKey)}&results_per_page=25&what=${query}`;
   const data = await fetchJsonWithTimeout(url);
   return (data.results || []).map(item => {
     const company = decodeHtml(item.company?.display_name) || "Company";
@@ -242,30 +343,48 @@ async function fetchAdzunaJobs(preferredRole) {
   });
 }
 
-async function getAggregatedJobs(forceRefresh = false) {
-  const [profile, savedJobIds] = await Promise.all([db.getProfile(), db.getSavedJobIds()]);
+async function getAggregatedJobs(forceRefresh = false, userSkills = null) {
+  const [profile, savedJobIds] = await Promise.all([
+    userSkills ? Promise.resolve({ skills: userSkills, preferredRole: "" }) : db.getProfile(),
+    db.getSavedJobIds()
+  ]);
   const now = Date.now();
   if (!forceRefresh && jobsCache.items && now - jobsCache.fetchedAt < JOBS_CACHE_TTL_MS) {
-    return jobsCache.items.map(j => ({
-      ...j,
-      match: computeMatchScore(j, profile.skills),
-      saved: savedJobIds.has(String(j.id))
-    }));
+    return jobsCache.items
+      .map(j => ({
+        ...j,
+        match: computeMatchScore(j, profile.skills),
+        saved: savedJobIds.has(String(j.id))
+      }))
+      .sort((a, b) => b.match - a.match);
   }
 
   const results = await Promise.allSettled([
     fetchJobicyJobs(),
     fetchRemotiveJobs(),
     fetchArbeitnowJobs(),
+    fetchRemoteOkJobs(),
+    fetchHimalayasJobs(),
     fetchAdzunaJobs(profile.preferredRole)
   ]);
 
-  const liveItems = results
+  const rawLive = results
     .filter(r => r.status === "fulfilled" && Array.isArray(r.value))
     .flatMap(r => r.value);
 
+  const seenKeys = new Set();
+  const liveItems = [];
+  for (const job of rawLive) {
+    const key = `${job.title}::${job.company}`.toLowerCase();
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
+    liveItems.push({ ...job, region: classifyRegion(job.location) });
+  }
+
   const liveSources = [...new Set(liveItems.map(j => j.source))];
-  const combined = liveItems.length ? liveItems : fallbackJobs;
+  const combined = liveItems.length
+    ? liveItems
+    : fallbackJobs.map(j => ({ ...j, region: classifyRegion(j.location) }));
 
   jobsCache = { items: combined, fetchedAt: now, liveSources };
 
@@ -363,15 +482,54 @@ async function analyzeResumeWithGemini(text, fileName) {
   };
 }
 
+async function analyzeResumeWithGroq(text, fileName) {
+  const apiKey = process.env.GROQ_API_KEY;
+  if (!apiKey) return null;
+
+  const prompt = `Analyze this resume for tech/data/freelance roles and respond ONLY with valid JSON having keys: score (integer 0-100), skillsDetected (array of short skill strings, max 8), projectsCount (integer), improvement (one short actionable sentence), summary (one short sentence).\n\nResume (${fileName}):\n${String(text).slice(0, 6000)}`;
+
+  const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      model: "llama-3.1-8b-instant",
+      response_format: { type: "json_object" },
+      messages: [{ role: "user", content: prompt }]
+    }),
+    signal: AbortSignal.timeout(8000)
+  });
+  if (!res.ok) throw new Error(`Groq HTTP ${res.status}`);
+  const data = await res.json();
+  const rawText = data.choices?.[0]?.message?.content;
+  if (!rawText) throw new Error("Empty Groq response");
+  const parsed = JSON.parse(rawText);
+  return {
+    provider: "Groq Llama API",
+    fileName: fileName || "resume",
+    score: Math.max(0, Math.min(100, Number(parsed.score) || 75)),
+    skillsDetected: Array.isArray(parsed.skillsDetected) ? parsed.skillsDetected.slice(0, 8) : [],
+    projectsCount: Number.isFinite(Number(parsed.projectsCount)) ? Number(parsed.projectsCount) : 2,
+    improvement: String(parsed.improvement || "Add measurable outcomes"),
+    summary: String(parsed.summary || "Resume analyzed with Groq.")
+  };
+}
+
 app.get("/api/health", (_req, res) =>
   res.json({
     ok: true,
     service: "WorkSphere API",
     integrations: {
       database: db.isSupabaseConfigured() ? "Supabase Postgres" : "In-memory (demo)",
-      liveJobs: ["Jobicy", "Remotive", "Arbeitnow", ...(process.env.ADZUNA_APP_ID ? ["Adzuna"] : [])],
-      resumeAI: process.env.GEMINI_API_KEY ? "Gemini API" : "Built-in ATS Analyzer",
-      emailDelivery: process.env.RESEND_API_KEY ? "Resend API" : "Draft only"
+      liveJobs: ["Jobicy", "Remotive", "Arbeitnow", "Remote OK", "Himalayas", ...(process.env.ADZUNA_APP_ID ? ["Adzuna"] : [])],
+      resumeAI: process.env.GEMINI_API_KEY
+        ? "Gemini API"
+        : process.env.GROQ_API_KEY
+        ? "Groq Llama API"
+        : "Built-in ATS Analyzer",
+      emailDelivery: process.env.RESEND_API_KEY ? "Resend API" : "Draft + UPI QR"
     }
   })
 );
@@ -379,12 +537,13 @@ app.get("/api/health", (_req, res) =>
 app.get("/api/jobs", async (req, res) => {
   try {
     const force = req.query.refresh === "1";
-    const items = await getAggregatedJobs(force);
+    const userSkills = req.authUser?.profile?.skills || null;
+    const items = await getAggregatedJobs(force, userSkills);
     res.setHeader("X-Live-Sources", jobsCache.liveSources.join(",") || "fallback");
     res.json(items);
   } catch (err) {
     console.warn("Job aggregation failed, serving fallback:", err.message);
-    res.json(fallbackJobs);
+    res.json(fallbackJobs.map(j => ({ ...j, region: classifyRegion(j.location) })));
   }
 });
 
@@ -427,6 +586,11 @@ app.patch("/api/applications/:id", async (req, res) => {
   if (!updated) return res.status(404).json({ error: "Application not found" });
   res.json(updated);
 });
+app.delete("/api/applications/:id", async (req, res) => {
+  const removed = await db.deleteApplication(req.params.id);
+  if (!removed) return res.status(404).json({ error: "Application not found" });
+  res.status(204).end();
+});
 
 app.get("/api/invoices", async (_req, res) => {
   res.json(await db.listInvoices());
@@ -443,14 +607,28 @@ app.post("/api/invoices", async (req, res) => {
   });
   res.status(201).json(invoice);
 });
+app.patch("/api/invoices/:id", async (req, res) => {
+  const allowed = ["Pending", "Overdue", "Paid"];
+  if (!allowed.includes(req.body?.status)) return res.status(400).json({ error: "Invalid status" });
+  const updated = await db.updateInvoiceStatus(req.params.id, req.body.status);
+  if (!updated) return res.status(404).json({ error: "Invoice not found" });
+  res.json(updated);
+});
+app.delete("/api/invoices/:id", async (req, res) => {
+  const removed = await db.deleteInvoice(req.params.id);
+  if (!removed) return res.status(404).json({ error: "Invoice not found" });
+  res.status(204).end();
+});
 
 app.post("/api/invoices/:id/reminder-draft", async (req, res) => {
   const invoice = await db.getInvoiceById(req.params.id);
   if (!invoice) return res.status(404).json({ error: "Invoice not found" });
-  const profile = await db.getProfile();
+  const profile = req.authUser?.profile || (await db.getProfile());
 
-  const upiId = process.env.WORKSPHERE_UPI_ID || "alexkumar@upi";
+  const customUpi = typeof req.body?.upiId === "string" && req.body.upiId.trim() ? req.body.upiId.trim() : "";
+  const upiId = customUpi || process.env.WORKSPHERE_UPI_ID || "alexkumar@upi";
   const upiLink = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(profile.name || "WorkSphere")}&am=${invoice.amount}&cu=INR&tn=${encodeURIComponent(`Invoice WS-${invoice.id}`)}`;
+  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(upiLink)}`;
   const draft = `Hello ${invoice.client}, this is a friendly reminder regarding invoice #WS-${invoice.id} for ₹${invoice.amount.toLocaleString("en-IN")}, due on ${invoice.dueDate}. Please let me know if you need the invoice details again. Thank you.`;
 
   const recipientEmail = typeof req.body?.toEmail === "string" ? req.body.toEmail.trim() : "";
@@ -471,14 +649,14 @@ app.post("/api/invoices/:id/reminder-draft", async (req, res) => {
         signal: AbortSignal.timeout(5000)
       });
       if (emailRes.ok) {
-        return res.json({ invoiceId: invoice.id, draft, upiLink, sent: true });
+        return res.json({ invoiceId: invoice.id, draft, upiLink, qrUrl, sent: true });
       }
     } catch (err) {
       console.warn("Resend email failed:", err.message);
     }
   }
 
-  res.json({ invoiceId: invoice.id, draft, upiLink, sent: false });
+  res.json({ invoiceId: invoice.id, draft, upiLink, qrUrl, sent: false });
 });
 
 app.post("/api/resume/analyze", async (req, res) => {
@@ -490,33 +668,60 @@ app.post("/api/resume/analyze", async (req, res) => {
     const geminiResult = await analyzeResumeWithGemini(text, fileName);
     if (geminiResult) return res.json(geminiResult);
   } catch (err) {
-    console.warn("Gemini analysis failed, falling back to local analyzer:", err.message);
+    console.warn("Gemini analysis failed, trying Groq:", err.message);
+  }
+  try {
+    const groqResult = await analyzeResumeWithGroq(text, fileName);
+    if (groqResult) return res.json(groqResult);
+  } catch (err) {
+    console.warn("Groq analysis failed, falling back to local analyzer:", err.message);
   }
   const profile = await db.getProfile();
   res.json(analyzeResumeLocally(text, fileName, profile.skills));
 });
 
-app.post("/api/auth/signup", authRateLimit, (req, res) => {
-  const result = authService.signUp(req.body || {});
-  if (!result.ok) {
-    return res.status(result.status).json({ error: result.error, fieldErrors: result.fieldErrors || {} });
+app.post("/api/auth/signup", authRateLimit, async (req, res) => {
+  const validation = validateSignUpInput(req.body || {});
+  if (!validation.valid) {
+    return res.status(400).json({ error: "Please fix the highlighted fields.", fieldErrors: validation.errors });
   }
-  res.status(result.status).json({
-    token: result.token,
-    expiresAt: result.expiresAt,
-    user: result.user
+  const { name, email, password, preferredRole } = validation.data;
+  const existing = await db.findUserByEmail(email);
+  if (existing) {
+    return res.status(409).json({
+      error: "An account with this email already exists. Try signing in instead.",
+      fieldErrors: { email: "This email is already registered." }
+    });
+  }
+
+  const userRecord = authService.buildNewUserRecord({ name, email, password, preferredRole });
+  const savedUser = await db.createUser(userRecord);
+  const session = authService.issueToken(savedUser);
+  res.status(201).json({
+    token: session.token,
+    expiresAt: session.expiresAt,
+    user: authService.sanitizeUser(savedUser)
   });
 });
 
-app.post("/api/auth/signin", authRateLimit, (req, res) => {
-  const result = authService.signIn(req.body || {});
-  if (!result.ok) {
-    return res.status(result.status).json({ error: result.error, fieldErrors: result.fieldErrors || {} });
+app.post("/api/auth/signin", authRateLimit, async (req, res) => {
+  const validation = validateSignInInput(req.body || {});
+  if (!validation.valid) {
+    return res.status(400).json({ error: "Please enter a valid email and password.", fieldErrors: validation.errors });
   }
-  res.status(result.status).json({
-    token: result.token,
-    expiresAt: result.expiresAt,
-    user: result.user
+  const { email, password } = validation.data;
+  const user = await db.findUserByEmail(email);
+  if (!user || !user.passwordHash || !verifyPassword(password, user.passwordHash)) {
+    return res.status(401).json({
+      error: "Invalid email or password. Please check your credentials and try again."
+    });
+  }
+
+  const session = authService.issueToken(user);
+  res.status(200).json({
+    token: session.token,
+    expiresAt: session.expiresAt,
+    user: authService.sanitizeUser(user)
   });
 });
 
@@ -550,18 +755,36 @@ app.get("/api/auth/me", (req, res) => {
 
 app.get("/api/profile", async (req, res) => {
   if (req.authUser && !req.authUser.isDemo) {
-    const userProfile = authService.getUserProfile(req.authUser.id);
-    if (userProfile) return res.json(userProfile);
+    const dbUser = await db.findUserById(req.authUser.id);
+    if (dbUser?.profile) return res.json(dbUser.profile);
   }
   res.json(await db.getProfile());
 });
 app.put("/api/profile", async (req, res) => {
+  const body = req.body || {};
   if (req.authUser && !req.authUser.isDemo) {
-    const updated = authService.updateUserProfile(req.authUser.id, req.body || {});
-    if (!updated) return res.status(404).json({ error: "User profile not found" });
-    return res.json(updated);
+    const dbUser = await db.findUserById(req.authUser.id);
+    const current = dbUser?.profile || req.authUser.profile || {};
+    const nextSkills = Array.isArray(body.skills)
+      ? body.skills.map(s => String(s).trim()).filter(Boolean).slice(0, 20)
+      : current.skills || [];
+    const updatedProfile = {
+      ...current,
+      ...(typeof body.name === "string" && body.name.trim() ? { name: body.name.trim().slice(0, 80) } : {}),
+      ...(typeof body.email === "string" && body.email.trim() ? { email: body.email.trim().slice(0, 160) } : {}),
+      ...(typeof body.education === "string" ? { education: body.education.trim().slice(0, 140) } : {}),
+      ...(typeof body.preferredRole === "string" ? { preferredRole: body.preferredRole.trim().slice(0, 120) } : {}),
+      ...(typeof body.about === "string" ? { about: body.about.trim().slice(0, 1000) } : {}),
+      ...(typeof body.upiId === "string" ? { upiId: body.upiId.trim().slice(0, 120) } : {}),
+      ...(typeof body.location === "string" ? { location: body.location.trim().slice(0, 120) } : {}),
+      ...(typeof body.salaryTarget === "string" ? { salaryTarget: body.salaryTarget.trim().slice(0, 80) } : {}),
+      ...(body.projects !== undefined ? { projects: Math.max(0, Math.min(200, Number(body.projects) || 0)) } : {}),
+      skills: nextSkills
+    };
+    const savedProfile = await db.updateUserProfileById(req.authUser.id, updatedProfile);
+    return res.json(savedProfile);
   }
-  const saved = await db.updateProfile(req.body || {});
+  const saved = await db.updateProfile(body);
   if (req.authUser && req.authUser.isDemo) {
     authService.updateUserProfile(req.authUser.id, saved);
   }

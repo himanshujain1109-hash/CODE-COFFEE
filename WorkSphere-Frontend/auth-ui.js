@@ -443,6 +443,23 @@ window.initWorkSphereAuthUI = function initWorkSphereAuthUI({
 
   if (route.autostart) {
     signInWithDemo({ silent: true });
+  } else if (typeof getAuthToken === "function" && getAuthToken()) {
+    (async () => {
+      try {
+        const online =
+          document.documentElement.dataset.backend === "connected" || (await checkBackend());
+        if (online) {
+          const res = await apiRequest("/api/auth/me");
+          if (res?.user) {
+            enterWorkspace({ token: getAuthToken(), user: res.user });
+            return;
+          }
+        }
+      } catch {
+        clearAuthToken();
+      }
+      showAuthScreen({ mode: route.mode, focusFirst: false });
+    })();
   } else {
     showAuthScreen({ mode: route.mode, focusFirst: false });
   }
