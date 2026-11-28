@@ -76,8 +76,21 @@ async function fetchJsonWithTimeout(url, timeoutMs = 5000) {
   return res.json();
 }
 
+function classifyRegion(location) {
+  const loc = String(location || "").toLowerCase();
+  if (!loc || loc.includes("worldwide") || loc.includes("anywhere") || loc === "remote") return "Worldwide";
+  if (loc.includes("india") || loc.includes("bengaluru") || loc.includes("bangalore") || loc.includes("mumbai") || loc.includes("delhi") || loc.includes("pune") || loc.includes("hyderabad")) return "India";
+  if (loc.includes("usa") || loc.includes("united states") || loc.includes("us ") || loc === "us" || loc.includes("new york") || loc.includes("san francisco") || loc.includes("austin") || loc.includes("americas")) return "USA";
+  if (loc.includes("uk") || loc.includes("united kingdom") || loc.includes("london")) return "UK";
+  if (loc.includes("canada") || loc.includes("toronto") || loc.includes("vancouver")) return "Canada";
+  if (loc.includes("apac") || loc.includes("australia") || loc.includes("singapore") || loc.includes("japan") || loc.includes("asia")) return "APAC";
+  if (loc.includes("latam") || loc.includes("brazil") || loc.includes("mexico") || loc.includes("latin america")) return "LATAM";
+  if (loc.includes("europe") || loc.includes("emea") || loc.includes("germany") || loc.includes("berlin") || loc.includes("munich") || loc.includes("stuttgart") || loc.includes("france") || loc.includes("spain") || loc.includes("netherlands") || loc.includes("poland") || loc.includes("austria") || loc.includes("switzerland")) return "Europe";
+  return "Worldwide";
+}
+
 async function fetchJobicyJobs() {
-  const data = await fetchJsonWithTimeout("https://jobicy.com/api/jobs?count=10");
+  const data = await fetchJsonWithTimeout("https://jobicy.com/api/jobs?count=100");
   return (data.jobs || []).map(item => {
     const company = decodeHtml(item.companyName) || "Company";
     const title = decodeHtml(item.jobTitle);
@@ -103,7 +116,7 @@ async function fetchJobicyJobs() {
 }
 
 async function fetchRemotiveJobs() {
-  const data = await fetchJsonWithTimeout("https://remotive.com/api/remote-jobs?limit=10");
+  const data = await fetchJsonWithTimeout("https://remotive.com/api/remote-jobs?limit=100");
   return (data.jobs || []).map(item => {
     const company = decodeHtml(item.company_name) || "Company";
     const title = decodeHtml(item.title);
@@ -126,7 +139,7 @@ async function fetchRemotiveJobs() {
 
 async function fetchArbeitnowJobs() {
   const data = await fetchJsonWithTimeout("https://www.arbeitnow.com/api/job-board-api");
-  return (data.data || []).slice(0, 10).map(item => {
+  return (data.data || []).map(item => {
     const company = decodeHtml(item.company_name) || "Company";
     const title = decodeHtml(item.title);
     return {
@@ -135,7 +148,7 @@ async function fetchArbeitnowJobs() {
       company,
       source: "Arbeitnow",
       type: normalizeJobType((item.job_types || [])[0]),
-      location: item.remote ? `Remote · ${decodeHtml(item.location) || "Europe"}` : decodeHtml(item.location) || "Remote",
+      location: item.remote ? `Remote · ${decodeHtml(item.location) || "Europe"}` : decodeHtml(item.location) || "Europe",
       salary: "Competitive",
       skills: (item.tags || []).slice(0, 3).map(decodeHtml).filter(Boolean),
       description: decodeHtml(item.description).slice(0, 220),
@@ -150,7 +163,7 @@ async function fetchRemoteOkJobs() {
   const data = await fetchJsonWithTimeout("https://remoteok.com/api");
   if (!Array.isArray(data)) return [];
   return data
-    .slice(1, 11)
+    .slice(1)
     .filter(item => item && item.position && item.company)
     .map(item => {
       const company = decodeHtml(item.company) || "Company";
@@ -172,6 +185,41 @@ async function fetchRemoteOkJobs() {
         logo: company[0]?.toUpperCase() || "R",
         tone: pickTone(company),
         url: item.apply_url || item.url || ""
+      };
+    });
+}
+
+async function fetchHimalayasJobs() {
+  const offsets = [0, 20, 40];
+  const pages = await Promise.allSettled(
+    offsets.map(offset => fetchJsonWithTimeout(`https://himalayas.app/jobs/api?limit=20&offset=${offset}`))
+  );
+  return pages
+    .filter(p => p.status === "fulfilled" && Array.isArray(p.value?.jobs))
+    .flatMap(p => p.value.jobs)
+    .map(item => {
+      const company = decodeHtml(item.companyName) || "Company";
+      const title = decodeHtml(item.title);
+      const locs = Array.isArray(item.locationRestrictions) && item.locationRestrictions.length
+        ? item.locationRestrictions.join(", ")
+        : "Remote · Worldwide";
+      const salary =
+        item.minSalary && item.maxSalary
+          ? `${item.currency || "$"}${Number(item.minSalary).toLocaleString()}–${Number(item.maxSalary).toLocaleString()}`
+          : "Competitive";
+      return {
+        id: `himalayas-${item.guid || item.slug || `${company}-${title}`}`,
+        title,
+        company,
+        source: "Himalayas",
+        type: normalizeJobType(item.employmentType),
+        location: locs,
+        salary,
+        skills: (item.categories || []).slice(0, 3).map(c => decodeHtml(c).replace(/-/g, " ")).filter(Boolean),
+        description: decodeHtml(item.excerpt).slice(0, 220),
+        logo: company[0]?.toUpperCase() || "H",
+        tone: pickTone(company),
+        url: item.applicationLink || ""
       };
     });
 }
@@ -222,15 +270,27 @@ async function getAggregatedJobs(forceRefresh = false) {
     fetchRemotiveJobs(),
     fetchArbeitnowJobs(),
     fetchRemoteOkJobs(),
+    fetchHimalayasJobs(),
     fetchAdzunaJobs(profile.preferredRole)
   ]);
 
-  const liveItems = results
+  const rawLive = results
     .filter(r => r.status === "fulfilled" && Array.isArray(r.value))
     .flatMap(r => r.value);
 
+  const seenKeys = new Set();
+  const liveItems = [];
+  for (const job of rawLive) {
+    const key = `${job.title}::${job.company}`.toLowerCase();
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
+    liveItems.push({ ...job, region: classifyRegion(job.location) });
+  }
+
   const liveSources = [...new Set(liveItems.map(j => j.source))];
-  const combined = liveItems.length ? liveItems : fallbackJobs;
+  const combined = liveItems.length
+    ? liveItems
+    : fallbackJobs.map(j => ({ ...j, region: classifyRegion(j.location) }));
 
   jobsCache = { items: combined, fetchedAt: now, liveSources };
 
@@ -369,7 +429,7 @@ app.get("/api/health", (_req, res) =>
     service: "WorkSphere API",
     integrations: {
       database: db.isSupabaseConfigured() ? "Supabase Postgres" : "In-memory (demo)",
-      liveJobs: ["Jobicy", "Remotive", "Arbeitnow", "Remote OK", ...(process.env.ADZUNA_APP_ID ? ["Adzuna"] : [])],
+      liveJobs: ["Jobicy", "Remotive", "Arbeitnow", "Remote OK", "Himalayas", ...(process.env.ADZUNA_APP_ID ? ["Adzuna"] : [])],
       resumeAI: process.env.GEMINI_API_KEY
         ? "Gemini API"
         : process.env.GROQ_API_KEY

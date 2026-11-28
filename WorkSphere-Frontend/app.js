@@ -94,36 +94,73 @@ function renderRecommended() {
   refreshIcons();
 }
 
-let showAllJobs = false;
-const INITIAL_JOBS_VISIBLE = 6;
+let visibleJobsLimit = 18;
+const JOBS_PAGE_SIZE = 24;
+
+function renderRegionChips() {
+  const container = $("#regionChips");
+  if (!container) return;
+  const activeRegion = $("#regionFilter")?.value || "all";
+  const counts = {};
+  for (const j of jobs) {
+    const r = j.region || "Worldwide";
+    counts[r] = (counts[r] || 0) + 1;
+  }
+  const order = ["Worldwide", "Europe", "USA", "India", "UK", "Canada", "APAC", "LATAM"];
+  const chips = [
+    `<button class="region-chip ${activeRegion === "all" ? "active" : ""}" data-region-pick="all">All World (${jobs.length})</button>`,
+    ...order
+      .filter(r => counts[r])
+      .map(
+        r =>
+          `<button class="region-chip ${activeRegion === r ? "active" : ""}" data-region-pick="${escapeHtml(r)}">${escapeHtml(r)} (${counts[r]})</button>`
+      )
+  ];
+  container.innerHTML = chips.join("");
+}
 
 function renderAllJobs() {
   const q = ($("#jobSearch")?.value || "").toLowerCase();
   const type = $("#typeFilter")?.value || "all";
   const source = $("#sourceFilter")?.value || "all";
+  const region = $("#regionFilter")?.value || "all";
+  renderRegionChips();
+
   const list = jobs.filter(
     j =>
       (type === "all" || j.type === type) &&
       (source === "all" || j.source === source) &&
-      `${j.title} ${j.company} ${(j.skills || []).join(" ")}`.toLowerCase().includes(q)
+      (region === "all" || (j.region || "Worldwide") === region) &&
+      `${j.title} ${j.company} ${j.location} ${j.region || ""} ${(j.skills || []).join(" ")}`.toLowerCase().includes(q)
   );
-  $("#resultCount").textContent = `${list.length} opportunities`;
+  $("#resultCount").textContent = `${list.length} opportunities across the world`;
   if (!list.length) {
-    $("#allJobs").innerHTML = `<div class="empty-state">${icon("search")}<strong>No opportunities found</strong>Try changing your search or filters.</div>`;
+    $("#allJobs").innerHTML = `<div class="empty-state">${icon("search")}<strong>No opportunities found</strong>Try changing your search, region, or filters.</div>`;
     refreshIcons();
     return;
   }
-  const hasFilter = Boolean(q || type !== "all" || source !== "all");
-  const visibleList = showAllJobs || hasFilter ? list : list.slice(0, INITIAL_JOBS_VISIBLE);
+  const visibleList = list.slice(0, visibleJobsLimit);
+  const remaining = list.length - visibleList.length;
   const toggleBtn =
-    !hasFilter && list.length > INITIAL_JOBS_VISIBLE
-      ? `<div class="jobs-toggle-wrap"><button class="secondary-btn" id="toggleAllJobsBtn" type="button">${showAllJobs ? `Show fewer opportunities ${icon("chevron-up")}` : `Show all ${list.length} opportunities ${icon("chevron-down")}`}</button></div>`
+    remaining > 0
+      ? `<div class="jobs-toggle-wrap"><button class="secondary-btn" id="loadMoreJobsBtn" type="button">Show ${Math.min(JOBS_PAGE_SIZE, remaining)} more (${remaining} left) ${icon("chevron-down")}</button></div>`
+      : list.length > JOBS_PAGE_SIZE
+      ? `<div class="jobs-toggle-wrap"><button class="secondary-btn" id="collapseJobsBtn" type="button">Show fewer opportunities ${icon("chevron-up")}</button></div>`
       : "";
   $("#allJobs").innerHTML = visibleList.map(jobCard).join("") + toggleBtn;
-  const btn = $("#toggleAllJobsBtn");
-  if (btn) {
-    btn.addEventListener("click", () => {
-      showAllJobs = !showAllJobs;
+
+  const moreBtn = $("#loadMoreJobsBtn");
+  if (moreBtn) {
+    moreBtn.addEventListener("click", () => {
+      visibleJobsLimit += JOBS_PAGE_SIZE;
+      renderAllJobs();
+      scheduleScrollSync();
+    });
+  }
+  const lessBtn = $("#collapseJobsBtn");
+  if (lessBtn) {
+    lessBtn.addEventListener("click", () => {
+      visibleJobsLimit = 18;
       renderAllJobs();
       scheduleScrollSync();
     });
@@ -644,13 +681,35 @@ document.addEventListener("click", async e => {
   }
 });
 
-$("#jobSearch").addEventListener("input", renderAllJobs);
-$("#typeFilter").addEventListener("change", renderAllJobs);
-$("#sourceFilter").addEventListener("change", renderAllJobs);
+$("#jobSearch").addEventListener("input", () => {
+  visibleJobsLimit = 18;
+  renderAllJobs();
+});
+$("#regionFilter")?.addEventListener("change", () => {
+  visibleJobsLimit = 18;
+  renderAllJobs();
+});
+$("#typeFilter").addEventListener("change", () => {
+  visibleJobsLimit = 18;
+  renderAllJobs();
+});
+$("#sourceFilter").addEventListener("change", () => {
+  visibleJobsLimit = 18;
+  renderAllJobs();
+});
+$("#regionChips")?.addEventListener("click", e => {
+  const chip = e.target.closest("[data-region-pick]");
+  if (!chip || !$("#regionFilter")) return;
+  $("#regionFilter").value = chip.dataset.regionPick;
+  visibleJobsLimit = 18;
+  renderAllJobs();
+});
 $("#resetFilters").addEventListener("click", () => {
   $("#jobSearch").value = "";
+  if ($("#regionFilter")) $("#regionFilter").value = "all";
   $("#typeFilter").value = "all";
   $("#sourceFilter").value = "all";
+  visibleJobsLimit = 18;
   renderAllJobs();
 });
 
