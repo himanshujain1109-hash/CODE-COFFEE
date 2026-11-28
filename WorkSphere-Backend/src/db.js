@@ -31,6 +31,15 @@ function getSupabaseConfig() {
   return { url, key };
 }
 
+class DatabaseError extends Error {
+  constructor(message, status = 503) {
+    super(message);
+    this.name = "DatabaseError";
+    this.code = "DB_ERROR";
+    this.status = status;
+  }
+}
+
 function isSupabaseConfigured() {
   const { url, key } = getSupabaseConfig();
   return Boolean(url && key);
@@ -383,7 +392,7 @@ async function findUserByEmail(email) {
     return rows?.[0] ? mapUserRow(rows[0]) : null;
   } catch (err) {
     console.warn("Supabase users email lookup failed:", err.message);
-    return memUsers.get(clean) || null;
+    throw new DatabaseError("Database connection error while looking up account.");
   }
 }
 
@@ -400,16 +409,15 @@ async function findUserById(id) {
     return rows?.[0] ? mapUserRow(rows[0]) : null;
   } catch (err) {
     console.warn("Supabase users id lookup failed:", err.message);
-    for (const u of memUsers.values()) {
-      if (u.id === id) return u;
-    }
-    return null;
+    throw new DatabaseError("Database connection error while loading user profile.");
   }
 }
 
 async function createUser(user) {
-  memUsers.set(user.email, user);
-  if (!isSupabaseConfigured()) return user;
+  if (!isSupabaseConfigured()) {
+    memUsers.set(user.email, user);
+    return user;
+  }
   try {
     const inserted = await supabaseFetch("users", {
       method: "POST",
@@ -424,10 +432,15 @@ async function createUser(user) {
         updated_at: user.createdAt
       })
     });
-    return inserted?.[0] ? mapUserRow(inserted[0]) : user;
+    const saved = inserted?.[0] ? mapUserRow(inserted[0]) : user;
+    memUsers.set(saved.email, saved);
+    return saved;
   } catch (err) {
     console.warn("Supabase user insert failed:", err.message);
-    return user;
+    if (String(err.message).includes("23505") || String(err.message).includes("409")) {
+      throw new DatabaseError("An account with this email already exists.", 409);
+    }
+    throw new DatabaseError("Database connection error while creating account.");
   }
 }
 
@@ -457,6 +470,7 @@ async function updateUserProfileById(id, nextProfile) {
 }
 
 module.exports = {
+  DatabaseError,
   isSupabaseConfigured,
   getSavedJobIds,
   setJobSaved,

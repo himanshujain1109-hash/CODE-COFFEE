@@ -5,6 +5,11 @@ const express = require("express");
 const cors = require("cors");
 const db = require("./db");
 const {
+  EmailDeliveryError,
+  getEmailProviderConfig,
+  sendTransactionalEmail
+} = require("./email");
+const {
   createAuthService,
   validateSignUpInput,
   validateSignInInput,
@@ -64,21 +69,30 @@ app.use("/api", (_req, res, next) => {
   next();
 });
 
-const authRateWindowMs = 15 * 60 * 1000;
-const authRateMaxAttempts = 40;
-const authRateBuckets = new Map();
-
-function authRateLimit(req, res, next) {
-  const key = req.ip || req.socket?.remoteAddress || "unknown";
-  const now = Date.now();
-  const timestamps = (authRateBuckets.get(key) || []).filter(ts => now - ts < authRateWindowMs);
-  if (timestamps.length >= authRateMaxAttempts) {
-    return res.status(429).json({ error: "Too many authentication attempts. Please try again shortly." });
-  }
-  timestamps.push(now);
-  authRateBuckets.set(key, timestamps);
-  next();
+function createRateLimiter({ windowMs = 15 * 60 * 1000, maxAttempts = 40, message }) {
+  const buckets = new Map();
+  return function rateLimiter(req, res, next) {
+    const key = req.ip || req.socket?.remoteAddress || "unknown";
+    const now = Date.now();
+    const timestamps = (buckets.get(key) || []).filter(ts => now - ts < windowMs);
+    if (timestamps.length >= maxAttempts) {
+      return res.status(429).json({ error: message, code: "RATE_LIMITED" });
+    }
+    timestamps.push(now);
+    buckets.set(key, timestamps);
+    next();
+  };
 }
+
+const authRateLimit = createRateLimiter({
+  maxAttempts: 40,
+  message: "Too many authentication attempts. Please try again shortly."
+});
+
+const emailRateLimit = createRateLimiter({
+  maxAttempts: 20,
+  message: "Too many email requests. Please wait a few minutes before sending again."
+});
 
 function extractBearerToken(req) {
   const header = req.headers.authorization || "";
@@ -94,8 +108,12 @@ async function attachAuthUser(req, _res, next) {
     if (verified) {
       let user = verified.user;
       if (user && !user.isDemo && !user.profile) {
-        const dbUser = await db.findUserById(user.id);
-        if (dbUser) user = authService.sanitizeUser(dbUser);
+        try {
+          const dbUser = await db.findUserById(user.id);
+          if (dbUser) user = authService.sanitizeUser(dbUser);
+        } catch (err) {
+          console.warn("attachAuthUser DB lookup failed:", err.message);
+        }
       }
       req.authUser = user;
       req.authToken = token;
@@ -523,7 +541,8 @@ async function analyzeResumeWithGroq(text, fileName) {
   };
 }
 
-app.get("/api/health", (_req, res) =>
+app.get("/api/health", (_req, res) => {
+  const emailCfg = getEmailProviderConfig();
   res.json({
     ok: true,
     service: "WorkSphere API",
@@ -535,10 +554,10 @@ app.get("/api/health", (_req, res) =>
         : process.env.GROQ_API_KEY
         ? "Groq Llama API"
         : "Built-in ATS Analyzer",
-      emailDelivery: process.env.RESEND_API_KEY ? "Resend API" : "Draft + UPI QR"
+      emailDelivery: emailCfg.configured ? emailCfg.provider : "Not configured"
     }
-  })
-);
+  });
+});
 
 app.get("/api/jobs", async (req, res) => {
   try {
@@ -626,7 +645,39 @@ app.delete("/api/invoices/:id", async (req, res) => {
   res.status(204).end();
 });
 
-app.post("/api/invoices/:id/reminder-draft", async (req, res) => {
+app.post("/api/messages/send", emailRateLimit, async (req, res) => {
+  if (!req.authUser) {
+    return res.status(401).json({
+      error: "Please sign in to send emails.",
+      code: "AUTH_REQUIRED"
+    });
+  }
+  try {
+    const result = await sendTransactionalEmail({
+      toEmail: req.body?.toEmail,
+      subject: req.body?.subject,
+      message: req.body?.message,
+      senderName: req.authUser.name || "WorkSphere Member",
+      senderEmail: req.authUser.email || "",
+      upiLink: req.body?.upiLink || "",
+      invoiceId: req.body?.invoiceId ?? null
+    });
+    res.json(result);
+  } catch (err) {
+    if (err instanceof EmailDeliveryError) {
+      return res.status(err.status).json({
+        sent: false,
+        error: err.message,
+        code: err.code,
+        fieldErrors: err.fieldErrors || {}
+      });
+    }
+    console.warn("Unexpected email send error:", err.message);
+    res.status(500).json({ sent: false, error: "Email service error. Please try again.", code: "EMAIL_SERVICE_ERROR" });
+  }
+});
+
+app.post("/api/invoices/:id/reminder-draft", emailRateLimit, async (req, res) => {
   const invoice = await db.getInvoiceById(req.params.id);
   if (!invoice) return res.status(404).json({ error: "Invoice not found" });
   const profile = req.authUser?.profile || (await db.getProfile());
@@ -635,34 +686,74 @@ app.post("/api/invoices/:id/reminder-draft", async (req, res) => {
   const upiId = customUpi || process.env.WORKSPHERE_UPI_ID || "alexkumar@upi";
   const upiLink = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(profile.name || "WorkSphere")}&am=${invoice.amount}&cu=INR&tn=${encodeURIComponent(`Invoice WS-${invoice.id}`)}`;
   const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(upiLink)}`;
-  const draft = `Hello ${invoice.client}, this is a friendly reminder regarding invoice #WS-${invoice.id} for ₹${invoice.amount.toLocaleString("en-IN")}, due on ${invoice.dueDate}. Please let me know if you need the invoice details again. Thank you.`;
+  const defaultDraft = `Hello ${invoice.client}, this is a friendly reminder regarding invoice #WS-${invoice.id} for ₹${invoice.amount.toLocaleString("en-IN")}, due on ${invoice.dueDate}. Please let me know if you need the invoice details again. Thank you.`;
 
   const recipientEmail = typeof req.body?.toEmail === "string" ? req.body.toEmail.trim() : "";
-  if (recipientEmail && process.env.RESEND_API_KEY) {
-    try {
-      const emailRes = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          from: process.env.RESEND_FROM_EMAIL || "WorkSphere <onboarding@resend.dev>",
-          to: [recipientEmail],
-          subject: `Payment Reminder: Invoice #WS-${invoice.id}`,
-          text: `${draft}\n\nUPI Payment Link: ${upiLink}`
-        }),
-        signal: AbortSignal.timeout(5000)
-      });
-      if (emailRes.ok) {
-        return res.json({ invoiceId: invoice.id, draft, upiLink, qrUrl, sent: true });
-      }
-    } catch (err) {
-      console.warn("Resend email failed:", err.message);
-    }
+  const shouldSend = Boolean(recipientEmail) || req.body?.send === true;
+  if (!shouldSend) {
+    return res.json({ invoiceId: invoice.id, draft: defaultDraft, upiLink, qrUrl, sent: false });
   }
 
-  res.json({ invoiceId: invoice.id, draft, upiLink, qrUrl, sent: false });
+  if (!req.authUser) {
+    return res.status(401).json({
+      sent: false,
+      error: "Please sign in to send payment reminder emails.",
+      code: "AUTH_REQUIRED"
+    });
+  }
+
+  const subject =
+    typeof req.body?.subject === "string" && req.body.subject.trim()
+      ? req.body.subject.trim()
+      : `Payment Reminder: Invoice #WS-${invoice.id}`;
+  const message =
+    typeof req.body?.message === "string" && req.body.message.trim()
+      ? req.body.message
+      : defaultDraft;
+
+  try {
+    const result = await sendTransactionalEmail({
+      toEmail: recipientEmail,
+      subject,
+      message,
+      senderName: req.authUser.name || profile.name || "WorkSphere Member",
+      senderEmail: req.authUser.email || profile.email || "",
+      upiLink,
+      invoiceId: invoice.id
+    });
+    return res.json({
+      invoiceId: invoice.id,
+      draft: message,
+      upiLink,
+      qrUrl,
+      sent: true,
+      provider: result.provider,
+      messageId: result.messageId
+    });
+  } catch (err) {
+    if (err instanceof EmailDeliveryError) {
+      return res.status(err.status).json({
+        invoiceId: invoice.id,
+        draft: message,
+        upiLink,
+        qrUrl,
+        sent: false,
+        error: err.message,
+        code: err.code,
+        fieldErrors: err.fieldErrors || {}
+      });
+    }
+    console.warn("Reminder email error:", err.message);
+    return res.status(500).json({
+      invoiceId: invoice.id,
+      draft: message,
+      upiLink,
+      qrUrl,
+      sent: false,
+      error: "Email service error. Please try again.",
+      code: "EMAIL_SERVICE_ERROR"
+    });
+  }
 });
 
 app.post("/api/resume/analyze", async (req, res) => {
@@ -692,43 +783,80 @@ app.post("/api/auth/signup", authRateLimit, async (req, res) => {
     return res.status(400).json({ error: "Please fix the highlighted fields.", fieldErrors: validation.errors });
   }
   const { name, email, password, preferredRole } = validation.data;
-  const existing = await db.findUserByEmail(email);
-  if (existing) {
-    return res.status(409).json({
-      error: "An account with this email already exists. Try signing in instead.",
-      fieldErrors: { email: "This email is already registered." }
-    });
-  }
+  try {
+    const existing = await db.findUserByEmail(email);
+    if (existing) {
+      return res.status(409).json({
+        error: "An account with this email already exists. Try signing in instead.",
+        fieldErrors: { email: "This email is already registered." }
+      });
+    }
 
-  const userRecord = authService.buildNewUserRecord({ name, email, password, preferredRole });
-  const savedUser = await db.createUser(userRecord);
-  const session = authService.issueToken(savedUser);
-  res.status(201).json({
-    token: session.token,
-    expiresAt: session.expiresAt,
-    user: authService.sanitizeUser(savedUser)
-  });
+    const userRecord = authService.buildNewUserRecord({ name, email, password, preferredRole });
+    const savedUser = await db.createUser(userRecord);
+    const session = authService.issueToken(savedUser);
+    return res.status(201).json({
+      token: session.token,
+      expiresAt: session.expiresAt,
+      user: authService.sanitizeUser(savedUser)
+    });
+  } catch (err) {
+    if (err?.code === "DB_ERROR") {
+      return res.status(err.status || 503).json({
+        error: err.status === 409 ? err.message : "Database connection error. Please try again shortly.",
+        code: err.code
+      });
+    }
+    console.warn("Signup error:", err.message);
+    return res.status(500).json({ error: "Authentication service error. Please try again.", code: "AUTH_SERVICE_ERROR" });
+  }
 });
 
 app.post("/api/auth/signin", authRateLimit, async (req, res) => {
   const validation = validateSignInInput(req.body || {});
   if (!validation.valid) {
-    return res.status(400).json({ error: "Please enter a valid email and password.", fieldErrors: validation.errors });
-  }
-  const { email, password } = validation.data;
-  const user = await db.findUserByEmail(email);
-  if (!user || !user.passwordHash || !verifyPassword(password, user.passwordHash)) {
-    return res.status(401).json({
-      error: "Invalid email or password. Please check your credentials and try again."
+    return res.status(400).json({
+      error: "Please enter both your email address and password.",
+      code: "MISSING_FIELDS",
+      fieldErrors: validation.errors
     });
   }
+  const { email, password } = validation.data;
+  try {
+    const user = await db.findUserByEmail(email);
+    if (!user) {
+      return res.status(404).json({
+        error: "User account not found. Please check your email or sign up.",
+        code: "ACCOUNT_NOT_FOUND",
+        fieldErrors: { email: "No account found with this email." }
+      });
+    }
+    if (!user.passwordHash || !verifyPassword(password, user.passwordHash)) {
+      return res.status(401).json({
+        error: "Invalid email or password. Please check your credentials and try again.",
+        code: "INVALID_CREDENTIALS"
+      });
+    }
 
-  const session = authService.issueToken(user);
-  res.status(200).json({
-    token: session.token,
-    expiresAt: session.expiresAt,
-    user: authService.sanitizeUser(user)
-  });
+    const session = authService.issueToken(user);
+    return res.status(200).json({
+      token: session.token,
+      expiresAt: session.expiresAt,
+      user: authService.sanitizeUser(user)
+    });
+  } catch (err) {
+    if (err?.code === "DB_ERROR") {
+      return res.status(503).json({
+        error: "Database connection error. Please try again shortly.",
+        code: "DB_ERROR"
+      });
+    }
+    console.warn("Signin error:", err.message);
+    return res.status(500).json({
+      error: "Authentication service error. Please try again.",
+      code: "AUTH_SERVICE_ERROR"
+    });
+  }
 });
 
 app.post("/api/auth/demo", authRateLimit, async (_req, res) => {

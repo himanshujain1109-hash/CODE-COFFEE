@@ -224,6 +224,11 @@ window.initWorkSphereAuthUI = function initWorkSphereAuthUI({
         return;
       }
 
+      if (window.location.protocol !== "file:") {
+        setAlert("Server unavailable. Please check your connection and try again.");
+        return;
+      }
+
       // Offline fallback for local static preview only
       const savedUser = offlineUsers.get(check.values.email);
       if (!savedUser || savedUser.password !== check.values.password) {

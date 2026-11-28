@@ -70,11 +70,20 @@ async function apiRequest(path, options = {}) {
   if (IN_MEMORY_AUTH_TOKEN && !headers.Authorization) {
     headers.Authorization = `Bearer ${IN_MEMORY_AUTH_TOKEN}`;
   }
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    cache: "no-store",
-    ...options,
-    headers
-  });
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      cache: "no-store",
+      ...options,
+      headers
+    });
+  } catch {
+    const netErr = new Error("Server unavailable. Please check your connection and try again.");
+    netErr.status = 0;
+    netErr.code = "SERVER_UNAVAILABLE";
+    netErr.fieldErrors = {};
+    throw netErr;
+  }
   if (!response.ok) {
     const rawText = await response.text();
     let parsed = null;
@@ -85,6 +94,7 @@ async function apiRequest(path, options = {}) {
     }
     const err = new Error(parsed?.error || rawText || `API request failed: ${response.status}`);
     err.status = response.status;
+    err.code = parsed?.code || "";
     err.fieldErrors = parsed?.fieldErrors || {};
     throw err;
   }

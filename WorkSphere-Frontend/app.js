@@ -978,36 +978,85 @@ document.addEventListener("click", async e => {
         console.warn("Backend reminder draft failed", err);
       }
     }
+    const defaultSubject = `Payment Reminder: Invoice #WS-${inv.id}`;
+    let isSendingReminder = false;
     openModal(
       "Payment reminder & UPI QR",
       `Review reminder for #WS-${inv.id} (${inv.client}).`,
-      `<div class="notice">${escapeHtml(draftText)}</div>
-      <div style="text-align:center;margin:12px 0"><img src="${escapeHtml(qrUrl)}" alt="UPI QR" style="width:130px;height:130px;border-radius:8px;border:1px solid var(--line);background:#fff;padding:6px"></div>
-      <p class="subtle" style="word-break:break-all"><strong>UPI Link:</strong> ${escapeHtml(upiLink)}</p>
-      <label class="modal-field">Send via Resend Email (optional)<input id="nudgeEmail" type="email" placeholder="client@example.com"></label>`,
+      `<div style="text-align:center;margin:8px 0 12px"><img src="${escapeHtml(qrUrl)}" alt="UPI QR" style="width:120px;height:120px;border-radius:8px;border:1px solid var(--line);background:#fff;padding:6px"></div>
+      <p class="subtle" style="word-break:break-all;margin-bottom:10px"><strong>UPI Link:</strong> ${escapeHtml(upiLink)}</p>
+      <label class="modal-field">Recipient email<input id="nudgeEmail" type="email" placeholder="client@example.com"></label>
+      <label class="modal-field">Subject<input id="nudgeSubject" type="text" value="${escapeHtml(defaultSubject)}"></label>
+      <label class="modal-field">Draft message<textarea id="nudgeMessage" class="resume-textarea" rows="4">${escapeHtml(draftText)}</textarea></label>
+      <div class="auth-alert" id="nudgeStatus" role="alert" hidden></div>`,
       async () => {
-        const toEmail = $("#nudgeEmail")?.value?.trim();
-        if (toEmail && document.documentElement.dataset.backend === "connected") {
+        if (isSendingReminder) return false;
+        const toEmail = ($("#nudgeEmail")?.value || "").trim();
+        const subject = ($("#nudgeSubject")?.value || "").trim();
+        const message = $("#nudgeMessage")?.value || "";
+        const statusEl = $("#nudgeStatus");
+        const setNudgeError = msg => {
+          if (!statusEl) return;
+          statusEl.textContent = msg;
+          statusEl.hidden = false;
+        };
+        if (statusEl) statusEl.hidden = true;
+
+        if (!toEmail) {
           try {
-            const sendRes = await apiRequest(`/api/invoices/${inv.id}/reminder-draft`, {
-              method: "POST",
-              body: JSON.stringify({ toEmail, upiId: savedUpi })
-            });
-            if (sendRes?.sent) {
-              showToast(`Reminder email sent to ${toEmail}`);
-              return true;
-            }
-          } catch (err) {
-            console.warn("Email send failed", err);
+            await navigator.clipboard?.writeText(`${message}\n\nPay via UPI: ${upiLink}`);
+          } catch {
+            // clipboard may be blocked in non-HTTPS contexts
           }
+          showToast("Reminder draft & UPI link copied");
+          return true;
+        }
+
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(toEmail)) {
+          setNudgeError("Please enter a valid recipient email address.");
+          return false;
+        }
+        if (!subject) {
+          setNudgeError("Please enter an email subject.");
+          return false;
+        }
+        if (!message.trim()) {
+          setNudgeError("Please enter a message before sending.");
+          return false;
+        }
+        if (document.documentElement.dataset.backend !== "connected") {
+          setNudgeError("Server unavailable. Connect to the backend to send emails.");
+          return false;
+        }
+
+        const confirmBtn = $("#confirmModal");
+        const prevLabel = confirmBtn ? confirmBtn.textContent : "Continue";
+        isSendingReminder = true;
+        if (confirmBtn) {
+          confirmBtn.disabled = true;
+          confirmBtn.textContent = "Sending…";
         }
         try {
-          await navigator.clipboard?.writeText(`${draftText}\n\nPay via UPI: ${upiLink}`);
-        } catch {
-          // clipboard may be blocked in non-HTTPS contexts
+          const sendRes = await apiRequest(`/api/invoices/${inv.id}/reminder-draft`, {
+            method: "POST",
+            body: JSON.stringify({ toEmail, subject, message, upiId: savedUpi, send: true })
+          });
+          if (sendRes?.sent) {
+            showToast(`Email sent to ${toEmail} via ${sendRes.provider || "email provider"}`);
+            return true;
+          }
+          setNudgeError("Email provider did not confirm delivery. Your draft has been kept.");
+          return false;
+        } catch (err) {
+          setNudgeError(err?.message || "Could not send email. Please check configuration and try again.");
+          return false;
+        } finally {
+          isSendingReminder = false;
+          if (confirmBtn) {
+            confirmBtn.disabled = false;
+            confirmBtn.textContent = prevLabel;
+          }
         }
-        showToast(toEmail ? "Copied draft (add RESEND_API_KEY to send emails)" : "Reminder draft & UPI link copied");
-        return true;
       }
     );
   }
