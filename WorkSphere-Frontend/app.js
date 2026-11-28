@@ -319,15 +319,6 @@ function renderResumeAnalysis(result) {
   }
   refreshIcons();
 }
-  $("#analysisScore").textContent = result.score;
-  $("#analysisProvider").innerHTML = `${icon("sparkles")} ${escapeHtml(result.provider || "ATS ready")}`;
-  const skills = result.skillsDetected || [];
-  $("#analysisSkillsCount").textContent = `${skills.length} detected${skills.length ? ` (${skills.slice(0, 4).join(", ")})` : ""}`;
-  $("#analysisProjectsCount").textContent = `${result.projectsCount ?? 0} detected`;
-  $("#analysisImprovement").textContent = result.improvement || "Add measurable outcomes";
-  $("#analysisSummary").textContent = result.summary || "Resume analyzed.";
-  refreshIcons();
-}
 
 async function runResumeAnalysis(text, fileName) {
   if (!text || !text.trim()) {
@@ -337,8 +328,6 @@ async function runResumeAnalysis(text, fileName) {
   if (document.documentElement.dataset.backend === "connected") {
     try {
       const result = await apiRequest("/api/resume/analyze", {
-    // existing implementation
-  });
         method: "POST",
         body: JSON.stringify({ text, fileName })
       });
