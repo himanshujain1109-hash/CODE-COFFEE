@@ -1,0 +1,22 @@
+{
+  "name": "worksphere",
+  "version": "1.0.0",
+  "private": true,
+  "description": "WorkSphere full-stack career and freelancer workspace",
+  "main": "WorkSphere-Backend/src/server.js",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node WorkSphere-Backend/src/server.js",
+    "dev": "nodemon WorkSphere-Backend/src/server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.2"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.7"
+  }
+}

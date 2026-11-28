@@ -1,0 +1,498 @@
+const jobs = [
+  { id: 1, title: "Data Analyst Intern", company: "Nova Analytics", source: "Adzuna", type: "Internship", location: "Remote · India", salary: "₹12k–18k / mo", match: 96, skills: ["SQL", "Excel", "Python"], logo: "N", tone: "violet", saved: true },
+  { id: 2, title: "Junior Python Developer", company: "Stackloop", source: "Jobicy", type: "Full-time", location: "Remote · Worldwide", salary: "$800–1.2k / mo", match: 92, skills: ["Python", "Django", "REST API"], logo: "S", tone: "blue", saved: true },
+  { id: 3, title: "Business Intelligence Intern", company: "FinEdge", source: "Adzuna", type: "Internship", location: "Hybrid · Bengaluru", salary: "₹15k / mo", match: 89, skills: ["Power BI", "SQL", "Excel"], logo: "F", tone: "orange", saved: false },
+  { id: 4, title: "Frontend Developer", company: "PixelCraft Studio", source: "Remote OK", type: "Freelance", location: "Remote · Worldwide", salary: "$18–25 / hr", match: 86, skills: ["React", "JavaScript", "CSS"], logo: "P", tone: "pink", saved: true },
+  { id: 5, title: "Data Research Assistant", company: "BrightLabs", source: "Jobicy", type: "Full-time", location: "Remote · India", salary: "₹4–6 LPA", match: 83, skills: ["Research", "Python", "Excel"], logo: "B", tone: "green", saved: false },
+  { id: 6, title: "SQL Reporting Associate", company: "Orbit Systems", source: "Adzuna", type: "Internship", location: "Pune · India", salary: "₹10k–15k / mo", match: 81, skills: ["SQL", "Power BI", "Excel"], logo: "O", tone: "violet", saved: false }
+];
+
+const applications = [
+  { id: 1, title: "Data Analyst Intern", company: "Nova Analytics", date: "24 Nov 2026", source: "Adzuna", status: "Interview", logo: "N", tone: "violet" },
+  { id: 2, title: "Junior Python Developer", company: "Stackloop", date: "21 Nov 2026", source: "Jobicy", status: "In review", logo: "S", tone: "blue" },
+  { id: 3, title: "Business Intelligence Intern", company: "FinEdge", date: "19 Nov 2026", source: "Adzuna", status: "Submitted", logo: "F", tone: "orange" }
+];
+
+const invoices = [
+  { id: 104, client: "Bright Studio", amount: 8500, dueDate: "2026-11-12", status: "Overdue" },
+  { id: 103, client: "Pixel Works", amount: 10000, dueDate: "2026-11-30", status: "Pending" },
+  { id: 102, client: "Northstar Co.", amount: 12000, dueDate: "2026-11-05", status: "Paid" }
+];
+
+let profile = {
+  name: "Alex Kumar",
+  email: "alex@example.com",
+  education: "B.Tech Computer Science",
+  preferredRole: "Data Analyst / Python Developer",
+  skills: ["Python", "SQL", "Data Analysis", "Excel", "React", "Power BI"],
+  about: "Curious B.Tech student interested in building useful products and solving problems with data and technology."
+};
+
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, ch => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  }[ch]));
+}
+
+function icon(name) {
+  return `<i data-lucide="${name}"></i>`;
+}
+
+function refreshIcons() {
+  if (window.lucide) lucide.createIcons();
+}
+
+function showToast(msg) {
+  $("#toastText").textContent = msg;
+  $("#toast").classList.add("show");
+  setTimeout(() => $("#toast").classList.remove("show"), 2600);
+}
+
+function statusClass(status) {
+  if (status === "Interview") return "interview";
+  if (status === "In review") return "review";
+  if (status === "Offer") return "paid";
+  if (status === "Rejected") return "overdue";
+  return "pending";
+}
+
+function formatDateDisplay(isoDate) {
+  if (!isoDate) return "";
+  const parsed = new Date(`${isoDate}T00:00:00`);
+  if (Number.isNaN(parsed.getTime())) return isoDate;
+  return parsed.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+}
+
+function jobCard(j) {
+  return `<article class="job-card"><div class="company-logo logo-${escapeHtml(j.tone)}">${escapeHtml(j.logo)}</div><div class="job-main"><div class="job-title-line"><strong>${escapeHtml(j.title)}</strong><span class="match">${Number(j.match)}% match</span></div><div class="company-line">${escapeHtml(j.company)} · ${escapeHtml(j.location)}</div><div class="job-tags"><span>${escapeHtml(j.type)}</span><span>${escapeHtml(j.source)}</span>${(j.skills || []).slice(0, 3).map(s => `<span>${escapeHtml(s)}</span>`).join("")}</div></div><div class="job-side"><span class="salary">${escapeHtml(j.salary)}</span><div class="job-actions"><button class="bookmark-btn ${j.saved ? "saved" : ""}" data-save="${j.id}" title="Save job">${icon("bookmark")}</button><button class="apply-btn" data-apply="${j.id}">Apply</button></div></div></article>`;
+}
+
+function renderRecommended() {
+  $("#recommendedJobs").innerHTML = jobs.slice(0, 3).map(jobCard).join("");
+  $("#matchedStat").textContent = String(jobs.length).padStart(2, "0");
+  refreshIcons();
+}
+
+function renderAllJobs() {
+  const q = ($("#jobSearch")?.value || "").toLowerCase();
+  const type = $("#typeFilter")?.value || "all";
+  const source = $("#sourceFilter")?.value || "all";
+  const list = jobs.filter(
+    j =>
+      (type === "all" || j.type === type) &&
+      (source === "all" || j.source === source) &&
+      `${j.title} ${j.company} ${(j.skills || []).join(" ")}`.toLowerCase().includes(q)
+  );
+  $("#resultCount").textContent = `${list.length} opportunities`;
+  $("#allJobs").innerHTML = list.length
+    ? list.map(jobCard).join("")
+    : `<div class="empty-state">${icon("search")}<strong>No opportunities found</strong>Try changing your search or filters.</div>`;
+  refreshIcons();
+}
+
+function renderSaved() {
+  const list = jobs.filter(j => j.saved);
+  $("#savedJobs").innerHTML = list.length
+    ? list.map(jobCard).join("")
+    : `<div class="empty-state">${icon("bookmark")}<strong>No saved opportunities yet</strong>Bookmark a job to keep it here.</div>`;
+  $("#savedCount").textContent = list.length;
+  refreshIcons();
+}
+
+function renderApplications() {
+  $("#applicationRows").innerHTML = applications
+    .map(
+      a =>
+        `<tr><td><strong>${escapeHtml(a.title)}</strong><br><span class="subtle">${escapeHtml(a.company)}</span></td><td>${escapeHtml(a.date)}</td><td>${escapeHtml(a.source)}</td><td><span class="status ${statusClass(a.status)}">${escapeHtml(a.status)}</span></td><td><button class="table-action" data-status="${a.id}">Update status</button></td></tr>`
+    )
+    .join("");
+
+  $("#recentActivity").innerHTML = applications
+    .slice(0, 3)
+    .map(
+      a =>
+        `<div class="activity-row"><div class="company-logo logo-${escapeHtml(a.tone)}">${escapeHtml(a.logo)}</div><div class="activity-detail"><strong>${escapeHtml(a.title)}</strong><span>${escapeHtml(a.company)} · ${escapeHtml(a.date)}</span></div><span class="status ${statusClass(a.status)}">${escapeHtml(a.status)}</span></div>`
+    )
+    .join("");
+
+  $("#trackerTotal").textContent = applications.length;
+  $("#trackerReview").textContent = applications.filter(a => a.status === "In review").length;
+  $("#trackerInterview").textContent = applications.filter(a => a.status === "Interview").length;
+  $("#trackerOffer").textContent = applications.filter(a => a.status === "Offer").length;
+  $("#applicationStat").textContent = String(applications.length).padStart(2, "0");
+  refreshIcons();
+}
+
+function renderInvoices() {
+  $("#invoiceRows").innerHTML = invoices
+    .map(inv => {
+      const cls = inv.status === "Overdue" ? "overdue" : inv.status === "Paid" ? "paid" : "pending";
+      const actionHtml =
+        inv.status === "Paid"
+          ? `<span class="subtle">Completed</span>`
+          : `<button class="table-action nudge-btn" data-nudge="${inv.id}">Draft nudge</button>`;
+      return `<tr><td><strong>#WS-${inv.id}</strong></td><td>${escapeHtml(inv.client)}</td><td>₹${Number(inv.amount).toLocaleString("en-IN")}</td><td>${escapeHtml(formatDateDisplay(inv.dueDate))}</td><td><span class="status ${cls}">${escapeHtml(inv.status)}</span></td><td>${actionHtml}</td></tr>`;
+    })
+    .join("");
+
+  const recoverableList = invoices.filter(i => i.status !== "Paid");
+  const paidList = invoices.filter(i => i.status === "Paid");
+  const overdueList = invoices.filter(i => i.status === "Overdue");
+
+  const recoverableSum = recoverableList.reduce((acc, i) => acc + Number(i.amount), 0);
+  const paidSum = paidList.reduce((acc, i) => acc + Number(i.amount), 0);
+  const overdueSum = overdueList.reduce((acc, i) => acc + Number(i.amount), 0);
+
+  $("#payRecoverableAmount").textContent = `₹${recoverableSum.toLocaleString("en-IN")}`;
+  $("#payRecoverableFoot").textContent = `Across ${recoverableList.length} pending ${recoverableList.length === 1 ? "invoice" : "invoices"}`;
+  $("#payPaidAmount").textContent = `₹${paidSum.toLocaleString("en-IN")}`;
+  $("#payPaidFoot").textContent = `${paidList.length} ${paidList.length === 1 ? "invoice" : "invoices"} paid`;
+  $("#payOverdueAmount").textContent = `₹${overdueSum.toLocaleString("en-IN")}`;
+  $("#payOverdueFoot").innerHTML = `<span class="warning-text">${overdueList.length} ${overdueList.length === 1 ? "invoice" : "invoices"}</span> needs follow-up`;
+
+  $("#overviewPendingAmount").textContent = `₹${recoverableSum.toLocaleString("en-IN")}`;
+  $("#overviewPendingFoot").innerHTML = `<span class="warning-text">${recoverableList.length} ${recoverableList.length === 1 ? "invoice" : "invoices"}</span> awaiting payment`;
+}
+
+function renderProfile() {
+  const fullName = profile.name || "Alex Kumar";
+  const firstName = fullName.split(/\s+/)[0] || fullName;
+  const initials = fullName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map(p => p[0].toUpperCase())
+    .join("") || "WS";
+
+  $("#welcomeName").textContent = firstName;
+  $("#sidebarUserName").textContent = fullName;
+  $("#sidebarAvatar").textContent = initials;
+  $("#topAvatar").textContent = initials;
+  $("#profileAvatar").textContent = initials;
+  $("#profileHeadingName").textContent = fullName;
+  $("#profileHeadingMeta").textContent = `${profile.education || ""} · ${profile.preferredRole || ""}`;
+  $("#analysisName").textContent = `Example output for ${fullName}`;
+
+  $("#profileName").value = fullName;
+  $("#profileEmail").value = profile.email || "";
+  $("#profileEducation").value = profile.education || "";
+  $("#profileRole").value = profile.preferredRole || "";
+  $("#profileSkills").value = (profile.skills || []).join(", ");
+  $("#profileAbout").value = profile.about || "";
+
+  $("#overviewSkillTags").innerHTML = (profile.skills || [])
+    .map(s => `<span>${escapeHtml(s)}</span>`)
+    .join("");
+}
+
+function navigate(page) {
+  $$(".page").forEach(p => p.classList.remove("active-page"));
+  $(`#page-${page}`)?.classList.add("active-page");
+  $$(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.page === page));
+  const label =
+    page === "overview"
+      ? "Overview"
+      : page === "find-jobs"
+      ? "Find opportunities"
+      : page === "saved"
+      ? "Saved jobs"
+      : page === "applications"
+      ? "Applications"
+      : page === "paynudge"
+      ? "PayNudge"
+      : page === "resume"
+      ? "Resume analyzer"
+      : page === "profile"
+      ? "My profile"
+      : "Settings";
+  $("#crumb").textContent = label;
+  $("#sidebar").classList.remove("open");
+  if (page === "find-jobs") renderAllJobs();
+  if (page === "saved") renderSaved();
+  if (page === "applications") renderApplications();
+  if (page === "paynudge") renderInvoices();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+$$(".nav-item").forEach(b => b.addEventListener("click", () => navigate(b.dataset.page)));
+$$("[data-page-link]").forEach(b => b.addEventListener("click", () => navigate(b.dataset.pageLink)));
+$("#mobileMenu").addEventListener("click", () => $("#sidebar").classList.toggle("open"));
+
+document.addEventListener("click", async e => {
+  const save = e.target.closest("[data-save]");
+  if (save) {
+    const j = jobs.find(x => x.id === +save.dataset.save);
+    if (!j) return;
+    j.saved = !j.saved;
+    renderRecommended();
+    renderAllJobs();
+    renderSaved();
+    if (document.documentElement.dataset.backend === "connected") {
+      apiRequest(`/api/jobs/${j.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ saved: j.saved })
+      }).catch(err => console.warn("Backend job save failed", err));
+    }
+    showToast(j.saved ? "Job added to saved list" : "Job removed from saved list");
+  }
+
+  const apply = e.target.closest("[data-apply]");
+  if (apply) {
+    const j = jobs.find(x => x.id === +apply.dataset.apply);
+    if (!j) return;
+    if (applications.some(a => a.title === j.title && a.company === j.company)) {
+      showToast("You have already added this application");
+      return;
+    }
+    const newApp = {
+      id: Date.now(),
+      title: j.title,
+      company: j.company,
+      date: new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }),
+      source: j.source,
+      status: "Submitted",
+      logo: j.logo,
+      tone: j.tone
+    };
+    applications.unshift(newApp);
+    renderApplications();
+    if (document.documentElement.dataset.backend === "connected") {
+      try {
+        const savedApp = await apiRequest("/api/applications", {
+          method: "POST",
+          body: JSON.stringify(newApp)
+        });
+        if (savedApp && savedApp.id) {
+          newApp.id = savedApp.id;
+          renderApplications();
+        }
+      } catch (err) {
+        console.warn("Backend save failed", err);
+      }
+    }
+    showToast("Application added to your tracker");
+  }
+
+  const status = e.target.closest("[data-status]");
+  if (status) {
+    const a = applications.find(x => x.id === +status.dataset.status);
+    if (!a) return;
+    const states = ["Submitted", "In review", "Interview", "Offer", "Rejected"];
+    a.status = states[(states.indexOf(a.status) + 1) % states.length];
+    renderApplications();
+    if (document.documentElement.dataset.backend === "connected") {
+      apiRequest(`/api/applications/${a.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: a.status })
+      }).catch(err => console.warn("Backend status update failed", err));
+    }
+    showToast("Application status updated");
+  }
+
+  const nudge = e.target.closest("[data-nudge]");
+  if (nudge) {
+    const inv = invoices.find(x => x.id === +nudge.dataset.nudge);
+    if (!inv) return;
+    let draftText = `Hello ${inv.client}, this is a friendly reminder regarding invoice #WS-${inv.id} for ₹${Number(inv.amount).toLocaleString("en-IN")}, due on ${inv.dueDate}. Please let me know if you need the invoice details again. Thank you.`;
+    if (document.documentElement.dataset.backend === "connected") {
+      try {
+        const res = await apiRequest(`/api/invoices/${inv.id}/reminder-draft`, { method: "POST" });
+        if (res && res.draft) draftText = res.draft;
+      } catch (err) {
+        console.warn("Backend reminder draft failed", err);
+      }
+    }
+    openModal(
+      "Draft payment reminder",
+      `Review this reminder for #WS-${inv.id} (${inv.client}).`,
+      `<div class="notice">${escapeHtml(draftText)}</div><p class="subtle" style="margin-top:12px">This is a draft only. No email or WhatsApp message will be sent.</p>`,
+      () => {
+        showToast("Reminder draft copied into your workflow");
+        return true;
+      }
+    );
+  }
+});
+
+$("#jobSearch").addEventListener("input", renderAllJobs);
+$("#typeFilter").addEventListener("change", renderAllJobs);
+$("#sourceFilter").addEventListener("change", renderAllJobs);
+$("#resetFilters").addEventListener("click", () => {
+  $("#jobSearch").value = "";
+  $("#typeFilter").value = "all";
+  $("#sourceFilter").value = "all";
+  renderAllJobs();
+});
+
+$("#globalSearch").addEventListener("keydown", e => {
+  if (e.key === "Enter") {
+    navigate("find-jobs");
+    $("#jobSearch").value = e.target.value;
+    renderAllJobs();
+  }
+});
+
+$("#resumeFile").addEventListener("change", e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  if (f.size > 5 * 1024 * 1024) {
+    showToast("File is larger than 5 MB");
+    e.target.value = "";
+    return;
+  }
+  $("#fileName").textContent = f.name;
+  showToast("File selected — connect AI parsing to analyze it");
+});
+
+$("#saveProfile").addEventListener("click", async () => {
+  const updated = {
+    name: $("#profileName").value.trim() || "Alex Kumar",
+    email: $("#profileEmail").value.trim(),
+    education: $("#profileEducation").value.trim(),
+    preferredRole: $("#profileRole").value.trim(),
+    skills: $("#profileSkills")
+      .value.split(",")
+      .map(s => s.trim())
+      .filter(Boolean),
+    about: $("#profileAbout").value.trim()
+  };
+  profile = updated;
+  renderProfile();
+
+  if (document.documentElement.dataset.backend === "connected") {
+    try {
+      const savedProfile = await apiRequest("/api/profile", {
+        method: "PUT",
+        body: JSON.stringify(updated)
+      });
+      profile = savedProfile;
+      renderProfile();
+      showToast("Profile saved to API session");
+      return;
+    } catch (err) {
+      console.warn("Backend profile save failed", err);
+    }
+  }
+  showToast("Profile changes saved in this browser");
+});
+
+$("#notifyBtn").addEventListener("click", () => showToast("You are all caught up!"));
+
+let modalAction = null;
+function openModal(title, desc, body, action) {
+  $("#modalTitle").textContent = title;
+  $("#modalDesc").textContent = desc;
+  $("#modalBody").innerHTML = body;
+  modalAction = action;
+  $("#modalBackdrop").classList.add("open");
+}
+
+function closeModal() {
+  $("#modalBackdrop").classList.remove("open");
+}
+
+$("#closeModal").addEventListener("click", closeModal);
+$("#cancelModal").addEventListener("click", closeModal);
+$("#modalBackdrop").addEventListener("click", e => {
+  if (e.target.id === "modalBackdrop") closeModal();
+});
+
+$("#newInvoice").addEventListener("click", () =>
+  openModal(
+    "Create a new invoice",
+    "Add invoice details to your PayNudge workspace.",
+    `<label class="modal-field">Client name<input id="invClient" placeholder="e.g. Bright Studio"></label><label class="modal-field">Invoice amount (₹)<input id="invAmount" type="number" min="1" placeholder="e.g. 12000"></label><label class="modal-field">Due date<input id="invDue" type="date"></label>`,
+    async () => {
+      const c = $("#invClient").value.trim();
+      const a = Number($("#invAmount").value);
+      const d = $("#invDue").value;
+      if (!c || !Number.isFinite(a) || a <= 0 || !d) {
+        showToast("Please fill all invoice details");
+        return false;
+      }
+      const nextId = Math.max(100, ...invoices.map(i => i.id)) + 1;
+      const newInv = { id: nextId, client: c, amount: a, dueDate: d, status: "Pending" };
+      invoices.unshift(newInv);
+      renderInvoices();
+
+      if (document.documentElement.dataset.backend === "connected") {
+        try {
+          const savedInv = await apiRequest("/api/invoices", {
+            method: "POST",
+            body: JSON.stringify({ client: c, amount: a, dueDate: d })
+          });
+          if (savedInv && savedInv.id) {
+            newInv.id = savedInv.id;
+            renderInvoices();
+          }
+        } catch (err) {
+          console.warn("Backend invoice save failed", err);
+        }
+      }
+      showToast("Invoice added");
+      return true;
+    }
+  )
+);
+
+$("#confirmModal").addEventListener("click", async () => {
+  if (modalAction) {
+    const ok = await modalAction();
+    if (ok) closeModal();
+  }
+});
+
+renderRecommended();
+renderAllJobs();
+renderSaved();
+renderApplications();
+renderInvoices();
+renderProfile();
+refreshIcons();
+
+// ---- Backend connection layer ----
+// The UI keeps demo data available if the API server is offline.
+(async function connectWorkSphereBackend() {
+  const badge = document.getElementById("backendStatus");
+  const online = await checkBackend();
+  if (badge) {
+    badge.textContent = online ? "API connected" : "Demo mode";
+    badge.classList.toggle("connected", online);
+  }
+  if (!online) return;
+  try {
+    const [serverJobs, serverApps, serverInvoices, serverProfile] = await Promise.all([
+      apiRequest("/api/jobs"),
+      apiRequest("/api/applications"),
+      apiRequest("/api/invoices"),
+      apiRequest("/api/profile")
+    ]);
+    if (Array.isArray(serverJobs) && serverJobs.length) {
+      jobs.splice(0, jobs.length, ...serverJobs);
+      renderRecommended();
+      renderAllJobs();
+      renderSaved();
+    }
+    if (Array.isArray(serverApps)) {
+      applications.splice(0, applications.length, ...serverApps);
+      renderApplications();
+    }
+    if (Array.isArray(serverInvoices)) {
+      invoices.splice(0, invoices.length, ...serverInvoices);
+      renderInvoices();
+    }
+    if (serverProfile && serverProfile.name) {
+      profile = serverProfile;
+      renderProfile();
+    }
+  } catch (error) {
+    console.warn("Could not load backend data; using demo data.", error);
+  }
+})();

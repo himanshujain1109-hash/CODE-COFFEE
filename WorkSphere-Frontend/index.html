@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WorkSphere — Your Career, One Platform</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand"><div class="brand-mark"><i data-lucide="orbit"></i></div><span>work<span class="brand-light">sphere</span></span></div>
+    <div class="workspace-label">WORKSPACE</div>
+    <nav class="nav">
+      <button class="nav-item active" data-page="overview"><i data-lucide="layout-dashboard"></i><span>Overview</span></button>
+      <button class="nav-item" data-page="find-jobs"><i data-lucide="search"></i><span>Find opportunities</span><span class="nav-pill">New</span></button>
+      <button class="nav-item" data-page="saved"><i data-lucide="bookmark"></i><span>Saved jobs</span><span class="nav-count" id="savedCount">3</span></button>
+      <button class="nav-item" data-page="applications"><i data-lucide="send"></i><span>Applications</span></button>
+      <div class="nav-divider"></div>
+      <div class="workspace-label">FREELANCER TOOLS</div>
+      <button class="nav-item" data-page="paynudge"><i data-lucide="wallet"></i><span>PayNudge</span><span class="nav-dot"></span></button>
+      <button class="nav-item" data-page="resume"><i data-lucide="file-user"></i><span>Resume analyzer</span></button>
+      <div class="nav-divider"></div>
+      <div class="workspace-label">PREFERENCES</div>
+      <button class="nav-item" data-page="profile"><i data-lucide="user-round"></i><span>My profile</span></button>
+      <button class="nav-item" data-page="settings"><i data-lucide="settings-2"></i><span>Settings</span></button>
+    </nav>
+    <div class="sidebar-bottom">
+      <div class="upgrade-card"><div class="upgrade-icon"><i data-lucide="sparkles"></i></div><strong>Make your next move</strong><p>Complete your profile to get sharper recommendations.</p><button data-page-link="profile">Complete profile <i data-lucide="arrow-up-right"></i></button></div>
+      <div class="user-mini"><div class="avatar" id="sidebarAvatar">AK</div><div class="user-info"><strong id="sidebarUserName">Alex Kumar</strong><span>Free workspace</span></div><button class="more-btn" aria-label="More" data-page-link="settings"><i data-lucide="ellipsis"></i></button></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <button class="mobile-menu" id="mobileMenu"><i data-lucide="menu"></i></button>
+      <div class="breadcrumb">Workspace <i data-lucide="chevron-right"></i> <strong id="crumb">Overview</strong><span class="backend-status" id="backendStatus">Checking backend…</span></div>
+      <div class="top-actions">
+        <div class="search-global"><i data-lucide="search"></i><input id="globalSearch" placeholder="Search anything..." /></div>
+        <button class="icon-btn" title="Notifications" id="notifyBtn"><i data-lucide="bell"></i><span class="notification-dot"></span></button>
+        <div class="top-avatar" id="topAvatar">AK</div>
+      </div>
+    </header>
+
+    <section class="page active-page" id="page-overview">
+      <div class="welcome-row"><div><div class="eyebrow"><span class="live-dot"></span> YOUR CAREER COMMAND CENTER</div><h1>Good morning, <span id="welcomeName">Alex</span> <span class="wave">✦</span></h1><p class="muted">Here’s what’s happening with your opportunities today.</p></div><button class="primary-btn" data-page-link="find-jobs"><i data-lucide="compass"></i> Explore opportunities</button></div>
+      <div class="stats-grid">
+        <div class="stat-card"><div class="stat-top"><span>Matched opportunities</span><span class="stat-icon purple"><i data-lucide="target"></i></span></div><div class="stat-number" id="matchedStat">06</div><div class="stat-foot"><span class="trend"><i data-lucide="trending-up"></i> +18%</span> vs. last week</div></div>
+        <div class="stat-card"><div class="stat-top"><span>Applications sent</span><span class="stat-icon blue"><i data-lucide="send"></i></span></div><div class="stat-number" id="applicationStat">03</div><div class="stat-foot"><span class="trend"><i data-lucide="trending-up"></i> +2</span> this week</div></div>
+        <div class="stat-card"><div class="stat-top"><span>Profile strength</span><span class="stat-icon green"><i data-lucide="shield-check"></i></span></div><div class="stat-number">78<span class="small-percent">%</span></div><div class="progress"><span style="width:78%"></span></div><div class="stat-foot">Almost there — add 2 projects</div></div>
+        <div class="stat-card"><div class="stat-top"><span>Pending invoices</span><span class="stat-icon orange"><i data-lucide="receipt"></i></span></div><div class="stat-number" id="overviewPendingAmount">₹18,500</div><div class="stat-foot" id="overviewPendingFoot"><span class="warning-text">2 invoices</span> awaiting payment</div></div>
+      </div>
+
+      <div class="content-grid">
+        <div class="main-column">
+          <div class="section-heading"><div><h2>Recommended for you <span class="ai-tag"><i data-lucide="sparkles"></i> AI matched</span></h2><p>Opportunities aligned with your skills and goals.</p></div><button class="text-btn" data-page-link="find-jobs">View all <i data-lucide="arrow-up-right"></i></button></div>
+          <div class="job-list" id="recommendedJobs"></div>
+          <div class="section-heading activity-heading"><div><h2>Application activity</h2><p>Keep track of your recent progress.</p></div><button class="text-btn" data-page-link="applications">See tracker <i data-lucide="arrow-up-right"></i></button></div>
+          <div class="activity-card" id="recentActivity"></div>
+        </div>
+        <div class="right-column">
+          <div class="profile-card">
+            <div class="section-heading compact"><div><h2>Your profile</h2><p>Make your profile stand out.</p></div><button class="small-icon" data-page-link="profile"><i data-lucide="arrow-up-right"></i></button></div>
+            <div class="profile-score"><div class="score-ring"><div><strong>78%</strong><span>Complete</span></div></div><div class="score-copy"><strong>Great progress!</strong><p>A few more details can improve your match quality.</p></div></div>
+            <div class="profile-check"><span class="check yes"><i data-lucide="check"></i></span> Basic information <span>Done</span></div>
+            <div class="profile-check"><span class="check yes"><i data-lucide="check"></i></span> Skills & interests <span>Done</span></div>
+            <div class="profile-check"><span class="check no"><i data-lucide="plus"></i></span> Add project portfolio <a data-page-link="profile">Add</a></div>
+            <div class="profile-check"><span class="check no"><i data-lucide="plus"></i></span> Work preferences <a data-page-link="profile">Add</a></div>
+          </div>
+          <div class="skills-card"><div class="section-heading compact"><div><h2>Top skills</h2><p>Based on your profile</p></div><button class="small-icon" data-page-link="profile"><i data-lucide="pencil"></i></button></div><div class="skill-tags" id="overviewSkillTags"><span>Python</span><span>SQL</span><span>Data Analysis</span><span>Excel</span><span>React</span><span>Power BI</span></div><div class="skill-note"><i data-lucide="sparkles"></i> Add Tableau to unlock more data roles.</div></div>
+          <div class="tip-card"><div class="tip-icon"><i data-lucide="lightbulb"></i></div><div><strong>Career tip of the day</strong><p>Tailor the first 3 lines of your resume to each role. Recruiters often scan those first.</p></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="page" id="page-find-jobs">
+      <div class="page-title-row"><div><div class="eyebrow">DISCOVER YOUR NEXT MOVE</div><h1>Find opportunities</h1><p class="muted">Explore roles picked for your skills, interests and goals.</p></div><div class="result-label"><span class="live-dot"></span> Demo listings</div></div>
+      <div class="filter-bar"><div class="job-search"><i data-lucide="search"></i><input id="jobSearch" placeholder="Job title, skill or company..." /></div><select id="typeFilter"><option value="all">All types</option><option>Internship</option><option>Full-time</option><option>Freelance</option></select><select id="sourceFilter"><option value="all">All platforms</option><option>Adzuna</option><option>Jobicy</option><option>Remote OK</option></select><button class="filter-reset" id="resetFilters"><i data-lucide="rotate-ccw"></i> Reset</button></div>
+      <div class="results-meta"><span id="resultCount">6 opportunities</span><span>Sorted by <strong>Best match</strong> <i data-lucide="chevron-down"></i></span></div>
+      <div class="jobs-grid" id="allJobs"></div>
+    </section>
+
+    <section class="page" id="page-saved">
+      <div class="page-title-row"><div><div class="eyebrow">YOUR SHORTLIST</div><h1>Saved opportunities</h1><p class="muted">Roles you bookmarked for later.</p></div></div>
+      <div class="jobs-grid" id="savedJobs"></div>
+    </section>
+
+    <section class="page" id="page-applications">
+      <div class="page-title-row"><div><div class="eyebrow">YOUR JOB SEARCH JOURNEY</div><h1>Application tracker</h1><p class="muted">A clear view of every opportunity you’re pursuing.</p></div><button class="primary-btn" data-page-link="find-jobs"><i data-lucide="plus"></i> Find a job</button></div>
+      <div class="tracker-summary"><div><span>Total applications</span><strong id="trackerTotal">3</strong></div><div><span>In review</span><strong id="trackerReview">1</strong></div><div><span>Interviews</span><strong id="trackerInterview">1</strong></div><div><span>Offers</span><strong id="trackerOffer">0</strong></div></div>
+      <div class="table-card"><div class="table-title"><h2>All applications</h2><span class="subtle">Demo data · synced with API when connected</span></div><div class="table-wrap"><table><thead><tr><th>ROLE / COMPANY</th><th>DATE APPLIED</th><th>PLATFORM</th><th>STATUS</th><th></th></tr></thead><tbody id="applicationRows"></tbody></table></div></div>
+    </section>
+
+    <section class="page" id="page-paynudge">
+      <div class="page-title-row"><div><div class="eyebrow">FREELANCER FINANCE</div><h1>PayNudge</h1><p class="muted">Stay on top of invoices and follow up with confidence.</p></div><button class="primary-btn" id="newInvoice"><i data-lucide="plus"></i> Create invoice</button></div>
+      <div class="stats-grid pay-stats"><div class="stat-card"><div class="stat-top"><span>Total recoverable</span><span class="stat-icon purple"><i data-lucide="wallet"></i></span></div><div class="stat-number" id="payRecoverableAmount">₹18,500</div><div class="stat-foot" id="payRecoverableFoot">Across 2 pending invoices</div></div><div class="stat-card"><div class="stat-top"><span>Paid this month</span><span class="stat-icon green"><i data-lucide="check-circle"></i></span></div><div class="stat-number" id="payPaidAmount">₹12,000</div><div class="stat-foot" id="payPaidFoot">1 invoice paid</div></div><div class="stat-card"><div class="stat-top"><span>Overdue</span><span class="stat-icon orange"><i data-lucide="clock"></i></span></div><div class="stat-number" id="payOverdueAmount">₹8,500</div><div class="stat-foot" id="payOverdueFoot"><span class="warning-text">1 invoice</span> needs follow-up</div></div></div>
+      <div class="table-card"><div class="table-title"><div><h2>Recent invoices</h2><span class="subtle">Demo invoice records</span></div></div><div class="table-wrap"><table><thead><tr><th>INVOICE</th><th>CLIENT</th><th>AMOUNT</th><th>DUE DATE</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody id="invoiceRows"></tbody></table></div></div>
+      <div class="pay-note"><i data-lucide="info"></i><div><strong>Prototype mode</strong><p>Invoice creation and reminder drafting are demo interactions. No real messages or payments are sent.</p></div></div>
+    </section>
+
+    <section class="page" id="page-resume">
+      <div class="page-title-row"><div><div class="eyebrow">AI CAREER ASSISTANT</div><h1>Resume analyzer</h1><p class="muted">Upload a resume to preview a structured analysis workflow.</p></div></div>
+      <div class="resume-layout"><div class="upload-card"><div class="upload-art"><i data-lucide="file-up"></i></div><h2>Upload your resume</h2><p>Choose a PDF or DOCX file to get started. This prototype shows a local preview only.</p><label class="upload-button">Choose file<input type="file" id="resumeFile" accept=".pdf,.doc,.docx" hidden></label><div id="fileName" class="file-name">PDF or DOCX · Max 5 MB</div></div><div class="analysis-card"><div class="section-heading compact"><div><h2>Analysis preview</h2><p id="analysisName">Example output for Alex Kumar</p></div><span class="ai-tag"><i data-lucide="sparkles"></i> AI concept</span></div><div class="analysis-score"><strong>78</strong><span>/100 resume strength</span></div><div class="analysis-item"><span>Technical skills</span><strong>6 detected</strong></div><div class="analysis-item"><span>Projects</span><strong>2 detected</strong></div><div class="analysis-item"><span>Suggested improvement</span><strong class="improve">Add measurable outcomes</strong></div><div class="notice">Connect a document parser and Gemini API to enable real resume analysis.</div></div></div>
+    </section>
+
+    <section class="page" id="page-profile">
+      <div class="page-title-row"><div><div class="eyebrow">MAKE IT YOURS</div><h1>My profile</h1><p class="muted">Your skills and preferences power better recommendations.</p></div><button class="primary-btn" id="saveProfile"><i data-lucide="save"></i> Save changes</button></div>
+      <div class="form-card"><div class="form-heading"><div class="avatar large" id="profileAvatar">AK</div><div><h2 id="profileHeadingName">Alex Kumar</h2><p class="muted" id="profileHeadingMeta">B.Tech Computer Science · Data Analyst / Python Developer</p></div></div><div class="form-grid"><label>Full name<input value="Alex Kumar" id="profileName"></label><label>Email address<input value="alex@example.com" type="email" id="profileEmail"></label><label>Education<input value="B.Tech Computer Science" id="profileEducation"></label><label>Preferred role<input value="Data Analyst / Python Developer" id="profileRole"></label><label class="full">Skills (comma separated)<input value="Python, SQL, Data Analysis, Excel, React, Power BI" id="profileSkills"></label><label class="full">About you<textarea rows="4" id="profileAbout">Curious B.Tech student interested in building useful products and solving problems with data and technology.</textarea></label></div><div class="notice">Demo profile: changes sync with the active API session.</div></div>
+    </section>
+
+    <section class="page" id="page-settings">
+      <div class="page-title-row"><div><div class="eyebrow">PREFERENCES</div><h1>Settings</h1><p class="muted">Manage your workspace preferences.</p></div></div>
+      <div class="form-card settings-card"><h2>Notifications</h2><div class="setting-row"><div><strong>Opportunity alerts</strong><p>Get notified about new matching opportunities.</p></div><label class="switch"><input type="checkbox" checked><span></span></label></div><div class="setting-row"><div><strong>Application updates</strong><p>Receive updates when application status changes.</p></div><label class="switch"><input type="checkbox" checked><span></span></label></div><div class="setting-row"><div><strong>Payment reminders</strong><p>Keep track of upcoming and overdue invoices.</p></div><label class="switch"><input type="checkbox"><span></span></label></div></div>
+    </section>
+
+    <footer class="footer"><span>© 2026 WorkSphere</span><span>Built to bring your next opportunity closer <i data-lucide="heart"></i></span></footer>
+  </main>
+</div>
+
+<div class="toast" id="toast"><i data-lucide="check-circle-2"></i><span id="toastText">Done</span></div>
+<div class="modal-backdrop" id="modalBackdrop"><div class="modal"><button class="modal-close" id="closeModal"><i data-lucide="x"></i></button><div class="modal-icon"><i data-lucide="sparkles"></i></div><h2 id="modalTitle">Create invoice</h2><p id="modalDesc">Add a new invoice to your PayNudge workspace.</p><div id="modalBody"></div><div class="modal-actions"><button class="secondary-btn" id="cancelModal">Cancel</button><button class="primary-btn" id="confirmModal">Continue</button></div></div></div>
+<script src="api.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
