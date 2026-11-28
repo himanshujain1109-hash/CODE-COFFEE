@@ -126,12 +126,56 @@
     return Math.max(0, Math.min(100, Math.round(ratio * 10) / 10));
   }
 
+  const ALL_PAGES = Object.keys(PAGE_META);
+
+  function detectScrollDirection({
+    prevPage = "",
+    nextPage = "",
+    prevScrollY = 0,
+    nextScrollY = 0
+  }) {
+    if (!nextPage || prevPage === nextPage) {
+      return null;
+    }
+    const prevIdx = ALL_PAGES.indexOf(prevPage);
+    const nextIdx = ALL_PAGES.indexOf(nextPage);
+    if (prevIdx !== -1 && nextIdx !== -1 && prevIdx !== nextIdx) {
+      return nextIdx > prevIdx ? "down" : "up";
+    }
+    return Number(nextScrollY) >= Number(prevScrollY) ? "down" : "up";
+  }
+
+  function computeStaggerDelays({
+    count = 0,
+    direction = "down",
+    stepMs = 55,
+    maxTotalMs = 680,
+    baseDelayMs = 0
+  }) {
+    const n = Math.max(0, Math.floor(Number(count) || 0));
+    const safeBase = Math.max(0, Number(baseDelayMs) || 0);
+    if (n === 0) return [];
+    if (n === 1) return [safeBase];
+
+    const safeStep = Math.max(0, Number(stepMs) || 0);
+    const safeMax = Math.max(0, Number(maxTotalMs) || 0);
+    const effectiveStep = Math.min(safeStep, safeMax / (n - 1));
+    const delays = Array.from({ length: n }, (_, index) =>
+      Math.round(safeBase + index * effectiveStep)
+    );
+
+    return direction === "up" ? delays.reverse() : delays;
+  }
+
   return {
     PAGE_META,
+    ALL_PAGES,
     SCROLL_FLOW_PAGES,
     getPageMeta,
     isScrollFlowPage,
     resolveActiveSection,
-    computeScrollProgress
+    computeScrollProgress,
+    detectScrollDirection,
+    computeStaggerDelays
   };
 });

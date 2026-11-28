@@ -27,15 +27,41 @@ function resolveInitialApiUrl() {
 }
 
 let API_BASE_URL = resolveInitialApiUrl();
+let IN_MEMORY_AUTH_TOKEN = "";
+
+function setAuthToken(token) {
+  IN_MEMORY_AUTH_TOKEN = typeof token === "string" ? token.trim() : "";
+}
+
+function getAuthToken() {
+  return IN_MEMORY_AUTH_TOKEN;
+}
+
+function clearAuthToken() {
+  IN_MEMORY_AUTH_TOKEN = "";
+}
 
 async function apiRequest(path, options = {}) {
+  const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
+  if (IN_MEMORY_AUTH_TOKEN && !headers.Authorization) {
+    headers.Authorization = `Bearer ${IN_MEMORY_AUTH_TOKEN}`;
+  }
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...options,
-    headers: { "Content-Type": "application/json", ...(options.headers || {}) }
+    headers
   });
   if (!response.ok) {
-    const message = await response.text();
-    throw new Error(message || `API request failed: ${response.status}`);
+    const rawText = await response.text();
+    let parsed = null;
+    try {
+      parsed = rawText ? JSON.parse(rawText) : null;
+    } catch {
+      parsed = null;
+    }
+    const err = new Error(parsed?.error || rawText || `API request failed: ${response.status}`);
+    err.status = response.status;
+    err.fieldErrors = parsed?.fieldErrors || {};
+    throw err;
   }
   return response.status === 204 ? null : response.json();
 }

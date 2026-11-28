@@ -94,73 +94,36 @@ function renderRecommended() {
   refreshIcons();
 }
 
-let visibleJobsLimit = 18;
-const JOBS_PAGE_SIZE = 24;
-
-function renderRegionChips() {
-  const container = $("#regionChips");
-  if (!container) return;
-  const activeRegion = $("#regionFilter")?.value || "all";
-  const counts = {};
-  for (const j of jobs) {
-    const r = j.region || "Worldwide";
-    counts[r] = (counts[r] || 0) + 1;
-  }
-  const order = ["Worldwide", "Europe", "USA", "India", "UK", "Canada", "APAC", "LATAM"];
-  const chips = [
-    `<button class="region-chip ${activeRegion === "all" ? "active" : ""}" data-region-pick="all">All World (${jobs.length})</button>`,
-    ...order
-      .filter(r => counts[r])
-      .map(
-        r =>
-          `<button class="region-chip ${activeRegion === r ? "active" : ""}" data-region-pick="${escapeHtml(r)}">${escapeHtml(r)} (${counts[r]})</button>`
-      )
-  ];
-  container.innerHTML = chips.join("");
-}
+let showAllJobs = false;
+const INITIAL_JOBS_VISIBLE = 6;
 
 function renderAllJobs() {
   const q = ($("#jobSearch")?.value || "").toLowerCase();
   const type = $("#typeFilter")?.value || "all";
   const source = $("#sourceFilter")?.value || "all";
-  const region = $("#regionFilter")?.value || "all";
-  renderRegionChips();
-
   const list = jobs.filter(
     j =>
       (type === "all" || j.type === type) &&
       (source === "all" || j.source === source) &&
-      (region === "all" || (j.region || "Worldwide") === region) &&
-      `${j.title} ${j.company} ${j.location} ${j.region || ""} ${(j.skills || []).join(" ")}`.toLowerCase().includes(q)
+      `${j.title} ${j.company} ${(j.skills || []).join(" ")}`.toLowerCase().includes(q)
   );
-  $("#resultCount").textContent = `${list.length} opportunities across the world`;
+  $("#resultCount").textContent = `${list.length} opportunities`;
   if (!list.length) {
-    $("#allJobs").innerHTML = `<div class="empty-state">${icon("search")}<strong>No opportunities found</strong>Try changing your search, region, or filters.</div>`;
+    $("#allJobs").innerHTML = `<div class="empty-state">${icon("search")}<strong>No opportunities found</strong>Try changing your search or filters.</div>`;
     refreshIcons();
     return;
   }
-  const visibleList = list.slice(0, visibleJobsLimit);
-  const remaining = list.length - visibleList.length;
+  const hasFilter = Boolean(q || type !== "all" || source !== "all");
+  const visibleList = showAllJobs || hasFilter ? list : list.slice(0, INITIAL_JOBS_VISIBLE);
   const toggleBtn =
-    remaining > 0
-      ? `<div class="jobs-toggle-wrap"><button class="secondary-btn" id="loadMoreJobsBtn" type="button">Show ${Math.min(JOBS_PAGE_SIZE, remaining)} more (${remaining} left) ${icon("chevron-down")}</button></div>`
-      : list.length > JOBS_PAGE_SIZE
-      ? `<div class="jobs-toggle-wrap"><button class="secondary-btn" id="collapseJobsBtn" type="button">Show fewer opportunities ${icon("chevron-up")}</button></div>`
+    !hasFilter && list.length > INITIAL_JOBS_VISIBLE
+      ? `<div class="jobs-toggle-wrap"><button class="secondary-btn" id="toggleAllJobsBtn" type="button">${showAllJobs ? `Show fewer opportunities ${icon("chevron-up")}` : `Show all ${list.length} opportunities ${icon("chevron-down")}`}</button></div>`
       : "";
   $("#allJobs").innerHTML = visibleList.map(jobCard).join("") + toggleBtn;
-
-  const moreBtn = $("#loadMoreJobsBtn");
-  if (moreBtn) {
-    moreBtn.addEventListener("click", () => {
-      visibleJobsLimit += JOBS_PAGE_SIZE;
-      renderAllJobs();
-      scheduleScrollSync();
-    });
-  }
-  const lessBtn = $("#collapseJobsBtn");
-  if (lessBtn) {
-    lessBtn.addEventListener("click", () => {
-      visibleJobsLimit = 18;
+  const btn = $("#toggleAllJobsBtn");
+  if (btn) {
+    btn.addEventListener("click", () => {
+      showAllJobs = !showAllJobs;
       renderAllJobs();
       scheduleScrollSync();
     });
@@ -178,24 +141,20 @@ function renderSaved() {
 }
 
 function renderApplications() {
-  $("#applicationRows").innerHTML = applications.length
-    ? applications
-        .map(
-          a =>
-            `<tr><td><strong>${escapeHtml(a.title)}</strong><br><span class="subtle">${escapeHtml(a.company)}</span></td><td>${escapeHtml(a.date)}</td><td>${escapeHtml(a.source)}</td><td><span class="status ${statusClass(a.status)}">${escapeHtml(a.status)}</span></td><td><div class="action-group"><button class="table-action" data-status="${a.id}">Update status</button><button class="table-action danger" data-del-app="${a.id}">Delete</button></div></td></tr>`
-        )
-        .join("")
-    : `<tr><td colspan="5" style="text-align:center;padding:28px">No applications tracked yet. Apply to any opportunity to add it here.</td></tr>`;
+  $("#applicationRows").innerHTML = applications
+    .map(
+      a =>
+        `<tr><td><strong>${escapeHtml(a.title)}</strong><br><span class="subtle">${escapeHtml(a.company)}</span></td><td>${escapeHtml(a.date)}</td><td>${escapeHtml(a.source)}</td><td><span class="status ${statusClass(a.status)}">${escapeHtml(a.status)}</span></td><td><button class="table-action" data-status="${a.id}">Update status</button></td></tr>`
+    )
+    .join("");
 
-  $("#recentActivity").innerHTML = applications.length
-    ? applications
-        .slice(0, 3)
-        .map(
-          a =>
-            `<div class="activity-row"><div class="company-logo logo-${escapeHtml(a.tone)}">${escapeHtml(a.logo)}</div><div class="activity-detail"><strong>${escapeHtml(a.title)}</strong><span>${escapeHtml(a.company)} · ${escapeHtml(a.date)}</span></div><span class="status ${statusClass(a.status)}">${escapeHtml(a.status)}</span></div>`
-        )
-        .join("")
-    : `<div class="activity-row"><div class="activity-detail"><strong>No applications yet</strong><span>Apply to a role to start tracking your progress.</span></div></div>`;
+  $("#recentActivity").innerHTML = applications
+    .slice(0, 3)
+    .map(
+      a =>
+        `<div class="activity-row"><div class="company-logo logo-${escapeHtml(a.tone)}">${escapeHtml(a.logo)}</div><div class="activity-detail"><strong>${escapeHtml(a.title)}</strong><span>${escapeHtml(a.company)} · ${escapeHtml(a.date)}</span></div><span class="status ${statusClass(a.status)}">${escapeHtml(a.status)}</span></div>`
+    )
+    .join("");
 
   $("#trackerTotal").textContent = applications.length;
   $("#trackerReview").textContent = applications.filter(a => a.status === "In review").length;
@@ -206,18 +165,16 @@ function renderApplications() {
 }
 
 function renderInvoices() {
-  $("#invoiceRows").innerHTML = invoices.length
-    ? invoices
-        .map(inv => {
-          const cls = inv.status === "Overdue" ? "overdue" : inv.status === "Paid" ? "paid" : "pending";
-          const actionHtml =
-            inv.status === "Paid"
-              ? `<div class="action-group"><span class="subtle">Completed</span><button class="table-action danger" data-del-inv="${inv.id}">Delete</button></div>`
-              : `<div class="action-group"><button class="table-action nudge-btn" data-nudge="${inv.id}">Draft nudge</button><button class="table-action success" data-paid-inv="${inv.id}">Mark paid</button><button class="table-action danger" data-del-inv="${inv.id}">Delete</button></div>`;
-          return `<tr><td><strong>#WS-${inv.id}</strong></td><td>${escapeHtml(inv.client)}</td><td>₹${Number(inv.amount).toLocaleString("en-IN")}</td><td>${escapeHtml(formatDateDisplay(inv.dueDate))}</td><td><span class="status ${cls}">${escapeHtml(inv.status)}</span></td><td>${actionHtml}</td></tr>`;
-        })
-        .join("")
-    : `<tr><td colspan="6" style="text-align:center;padding:28px">No invoices yet. Click "Create invoice" to add one.</td></tr>`;
+  $("#invoiceRows").innerHTML = invoices
+    .map(inv => {
+      const cls = inv.status === "Overdue" ? "overdue" : inv.status === "Paid" ? "paid" : "pending";
+      const actionHtml =
+        inv.status === "Paid"
+          ? `<span class="subtle">Completed</span>`
+          : `<button class="table-action nudge-btn" data-nudge="${inv.id}">Draft nudge</button>`;
+      return `<tr><td><strong>#WS-${inv.id}</strong></td><td>${escapeHtml(inv.client)}</td><td>₹${Number(inv.amount).toLocaleString("en-IN")}</td><td>${escapeHtml(formatDateDisplay(inv.dueDate))}</td><td><span class="status ${cls}">${escapeHtml(inv.status)}</span></td><td>${actionHtml}</td></tr>`;
+    })
+    .join("");
 
   const recoverableList = invoices.filter(i => i.status !== "Paid");
   const paidList = invoices.filter(i => i.status === "Paid");
@@ -253,6 +210,12 @@ function renderProfile() {
   $("#sidebarUserName").textContent = fullName;
   $("#sidebarAvatar").textContent = initials;
   $("#topAvatar").textContent = initials;
+  const popoverAvatar = $("#popoverAvatar");
+  const popoverUserName = $("#popoverUserName");
+  const popoverUserEmail = $("#popoverUserEmail");
+  if (popoverAvatar) popoverAvatar.textContent = initials;
+  if (popoverUserName) popoverUserName.textContent = fullName;
+  if (popoverUserEmail) popoverUserEmail.textContent = profile.email || "alex@example.com";
   $("#profileAvatar").textContent = initials;
   $("#profileHeadingName").textContent = fullName;
   $("#profileHeadingMeta").textContent = `${profile.education || ""} · ${profile.preferredRole || ""}`;
@@ -268,25 +231,6 @@ function renderProfile() {
   $("#overviewSkillTags").innerHTML = (profile.skills || [])
     .map(s => `<span>${escapeHtml(s)}</span>`)
     .join("");
-
-  const checks = [
-    Boolean(profile.name && profile.name.trim()),
-    Boolean(profile.email && profile.email.includes("@")),
-    Boolean(profile.education && profile.education.trim()),
-    Boolean(profile.preferredRole && profile.preferredRole.trim()),
-    Array.isArray(profile.skills) && profile.skills.length >= 3,
-    Boolean(profile.about && profile.about.trim().length >= 20)
-  ];
-  const strength = Math.round((checks.filter(Boolean).length / checks.length) * 100);
-  if ($("#profileStrengthNum")) $("#profileStrengthNum").textContent = strength;
-  if ($("#profileStrengthBar")) $("#profileStrengthBar").style.width = `${strength}%`;
-  if ($("#profileStrengthFoot")) {
-    $("#profileStrengthFoot").textContent = strength === 100 ? "Profile complete!" : "Update My profile to boost matches";
-  }
-  if ($("#profileScoreRingText")) $("#profileScoreRingText").textContent = `${strength}%`;
-  if ($("#profileScoreRing")) {
-    $("#profileScoreRing").style.background = `conic-gradient(#7668e9 0 ${strength}%, #eeedf7 ${strength}%)`;
-  }
 }
 
 function renderResumeAnalysis(result) {
@@ -336,6 +280,286 @@ let viewMode = "scroll-flow";
 let activePage = "overview";
 let scrollLockUntil = 0;
 let scrollRafPending = false;
+let lastScrollY = window.scrollY || 0;
+let staggerRunCounter = 0;
+const staggerCleanupTimers = new WeakMap();
+
+function prepareStaggerHeadings() {
+  $$(".page h1").forEach(heading => {
+    if (heading.dataset.staggerPrepared === "true") return;
+    heading.dataset.staggerPrepared = "true";
+    const childNodes = [...heading.childNodes];
+    childNodes.forEach(node => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        const text = node.textContent || "";
+        if (!text.trim()) return;
+        const fragment = document.createDocumentFragment();
+        const parts = text.split(/(\s+)/);
+        parts.forEach(part => {
+          if (!part) return;
+          if (/^\s+$/.test(part)) {
+            fragment.appendChild(document.createTextNode(part));
+          } else {
+            const span = document.createElement("span");
+            span.className = "stagger-token";
+            span.textContent = part;
+            fragment.appendChild(span);
+          }
+        });
+        heading.replaceChild(fragment, node);
+      } else if (node.nodeType === Node.ELEMENT_NODE) {
+        node.classList.add("stagger-token");
+      }
+    });
+  });
+}
+
+function getSectionRevealItems(sectionEl) {
+  if (!sectionEl) return [];
+  const items = [];
+  const seen = new Set();
+  const push = (el, kind) => {
+    if (!el || seen.has(el)) return;
+    seen.add(el);
+    items.push({ el, kind });
+  };
+
+  // Page header text & actions
+  push(sectionEl.querySelector(".group-transition-divider span"), "text");
+  push(sectionEl.querySelector(".eyebrow"), "text");
+  sectionEl.querySelectorAll("h1 .stagger-token").forEach(tok => push(tok, "text"));
+  push(sectionEl.querySelector(".welcome-row .muted, .page-title-row .muted"), "text");
+  push(sectionEl.querySelector(".welcome-row .primary-btn, .page-title-row .primary-btn, .result-label"), "content");
+
+  // Stat cards — all inner text lines
+  sectionEl.querySelectorAll(".stats-grid .stat-card").forEach(card => {
+    push(card.querySelector(".stat-top"), "text");
+    push(card.querySelector(".stat-number"), "text");
+    push(card.querySelector(".progress"), "content");
+    push(card.querySelector(".stat-foot"), "text");
+  });
+
+  // Tracker summary cards — all inner labels & numbers
+  sectionEl.querySelectorAll(".tracker-summary > div").forEach(card => {
+    push(card.querySelector("span"), "text");
+    push(card.querySelector("strong"), "text");
+  });
+
+  // Search/filter controls & metadata
+  push(sectionEl.querySelector(".filter-bar"), "content");
+  push(sectionEl.querySelector(".results-meta"), "text");
+
+  // Overview main column: headings, job card text, activity rows
+  const mainCol = sectionEl.querySelector(".main-column");
+  if (mainCol) {
+    const headings = mainCol.querySelectorAll(".section-heading");
+    if (headings[0]) {
+      push(headings[0].querySelector("h2"), "text");
+      push(headings[0].querySelector("p"), "text");
+      push(headings[0].querySelector(".text-btn"), "text");
+    }
+    mainCol.querySelectorAll("#recommendedJobs .job-card").forEach(card => {
+      push(card.querySelector(".job-title-line"), "text");
+      push(card.querySelector(".company-line"), "text");
+      push(card.querySelector(".job-tags"), "text");
+      push(card.querySelector(".salary"), "text");
+    });
+    if (headings[1]) {
+      push(headings[1].querySelector("h2"), "text");
+      push(headings[1].querySelector("p"), "text");
+      push(headings[1].querySelector(".text-btn"), "text");
+    }
+    mainCol.querySelectorAll("#recentActivity .activity-row").forEach(row => {
+      push(row.querySelector(".activity-detail strong"), "text");
+      push(row.querySelector(".activity-detail span"), "text");
+      push(row.querySelector(".status"), "text");
+    });
+  }
+
+  // Overview right column: profile, skills, career tip text
+  const rightCol = sectionEl.querySelector(".right-column");
+  if (rightCol) {
+    rightCol.querySelectorAll(".section-heading h2, .section-heading p").forEach(el => push(el, "text"));
+    push(rightCol.querySelector(".score-ring"), "content");
+    push(rightCol.querySelector(".score-copy strong"), "text");
+    push(rightCol.querySelector(".score-copy p"), "text");
+    rightCol.querySelectorAll(".profile-check").forEach(el => push(el, "text"));
+    rightCol.querySelectorAll(".skill-tags span").forEach(el => push(el, "text"));
+    push(rightCol.querySelector(".skill-note"), "text");
+    push(rightCol.querySelector(".tip-card strong"), "text");
+    push(rightCol.querySelector(".tip-card p"), "text");
+  }
+
+  // Job grids (Find opportunities & Saved)
+  const gridJobs = sectionEl.querySelectorAll(".jobs-grid .job-card");
+  [...gridJobs].slice(0, 12).forEach(card => {
+    push(card.querySelector(".job-title-line"), "text");
+    push(card.querySelector(".company-line"), "text");
+    push(card.querySelector(".job-tags"), "text");
+    push(card.querySelector(".salary"), "text");
+  });
+  push(sectionEl.querySelector(".jobs-grid .jobs-toggle-wrap"), "content");
+  const emptyState = sectionEl.querySelector(".jobs-grid .empty-state");
+  if (emptyState) {
+    push(emptyState, "text");
+  }
+
+  // Tables (Applications & PayNudge)
+  const tableCard = sectionEl.querySelector(".table-card");
+  if (tableCard) {
+    push(tableCard.querySelector(".table-title h2"), "text");
+    push(tableCard.querySelector(".table-title .subtle"), "text");
+    tableCard.querySelectorAll("thead th").forEach(th => {
+      if (th.textContent.trim()) push(th, "text");
+    });
+    [...tableCard.querySelectorAll("tbody tr")].slice(0, 12).forEach(tr => push(tr, "text"));
+  }
+
+  // PayNudge note
+  const payNote = sectionEl.querySelector(".pay-note");
+  if (payNote) {
+    push(payNote.querySelector("strong"), "text");
+    push(payNote.querySelector("p"), "text");
+  }
+
+  // Resume analyzer cards — all text
+  const uploadCard = sectionEl.querySelector(".upload-card");
+  if (uploadCard) {
+    push(uploadCard.querySelector("h2"), "text");
+    push(uploadCard.querySelector("p"), "text");
+    push(uploadCard.querySelector(".upload-button"), "content");
+    push(uploadCard.querySelector(".file-name"), "text");
+    push(uploadCard.querySelector(".resume-textarea"), "content");
+    push(uploadCard.querySelector(".analyze-text-btn"), "content");
+  }
+  const analysisCard = sectionEl.querySelector(".analysis-card");
+  if (analysisCard) {
+    push(analysisCard.querySelector(".section-heading h2"), "text");
+    push(analysisCard.querySelector(".section-heading p"), "text");
+    push(analysisCard.querySelector(".ai-tag"), "text");
+    push(analysisCard.querySelector(".analysis-score"), "text");
+    analysisCard.querySelectorAll(".analysis-item").forEach(item => push(item, "text"));
+    push(analysisCard.querySelector(".notice"), "text");
+  }
+
+  // Standalone Profile & Settings form/setting cards — all text
+  const formCard = sectionEl.querySelector(".form-card");
+  if (formCard) {
+    push(formCard.querySelector(".form-heading h2"), "text");
+    push(formCard.querySelector(".form-heading p"), "text");
+    formCard.querySelectorAll(".form-grid label").forEach(lbl => push(lbl, "text"));
+    push(formCard.querySelector(":scope > h2"), "text");
+    formCard.querySelectorAll(".setting-row").forEach(row => {
+      push(row.querySelector("strong"), "text");
+      push(row.querySelector("p"), "text");
+      push(row.querySelector(".switch"), "content");
+    });
+    push(formCard.querySelector(".notice"), "text");
+  }
+
+  return items;
+}
+
+function clearElementStaggerClasses(el) {
+  const existingTimer = staggerCleanupTimers.get(el);
+  if (existingTimer) {
+    clearTimeout(existingTimer);
+    staggerCleanupTimers.delete(el);
+  }
+  el.classList.remove(
+    "stagger-anim-down",
+    "stagger-anim-up",
+    "content-anim-down",
+    "content-anim-up",
+    "breadcrumb-anim-down",
+    "breadcrumb-anim-up"
+  );
+}
+
+function applyRevealItems(items, direction, options = {}) {
+  if (!items.length || !direction) return;
+  const {
+    stepMs = 38,
+    maxTotalMs = 560,
+    cleanupMs = 1280
+  } = options;
+
+  const delays = scrollSpy.computeStaggerDelays({
+    count: items.length,
+    direction,
+    stepMs,
+    maxTotalMs
+  });
+
+  items.forEach(({ el }) => {
+    clearElementStaggerClasses(el);
+  });
+
+  // Force a single reflow so CSS keyframe animation restarts cleanly in either direction
+  void items[0].el.offsetWidth;
+
+  items.forEach(({ el, kind }, index) => {
+    const delay = delays[index] ?? 0;
+    const prefix =
+      kind === "breadcrumb"
+        ? "breadcrumb-anim"
+        : kind === "content"
+          ? "content-anim"
+          : "stagger-anim";
+    const animClass = direction === "down" ? `${prefix}-down` : `${prefix}-up`;
+
+    el.style.setProperty("--stagger-delay", `${delay}ms`);
+    el.classList.add(animClass);
+    const timer = setTimeout(() => {
+      el.classList.remove(animClass);
+      el.style.removeProperty("--stagger-delay");
+      staggerCleanupTimers.delete(el);
+    }, delay + cleanupMs);
+    staggerCleanupTimers.set(el, timer);
+  });
+}
+
+function triggerTabSwitchTextAnimation(page, direction) {
+  if (!direction) return;
+  staggerRunCounter += 1;
+  document.body.dataset.scrollDirection = direction;
+  document.body.dataset.staggerRun = String(staggerRunCounter);
+
+  const crumbItems = [$("#crumbGroup"), $("#crumb")]
+    .filter(Boolean)
+    .map(el => ({ el, kind: "breadcrumb" }));
+  applyRevealItems(crumbItems, direction, {
+    stepMs: 85,
+    maxTotalMs: 170,
+    cleanupMs: 920
+  });
+
+  const activeNavLabel = $(`.nav-item[data-page="${page}"] > span:first-of-type`);
+  if (activeNavLabel) {
+    applyRevealItems([{ el: activeNavLabel, kind: "breadcrumb" }], direction, {
+      stepMs: 0,
+      maxTotalMs: 0,
+      cleanupMs: 920
+    });
+  }
+
+  const sectionEl = $(`#page-${page}`);
+  if (!sectionEl) return;
+  sectionEl.dataset.staggerDir = direction;
+  sectionEl.dataset.staggerRun = String(staggerRunCounter);
+
+  const items = getSectionRevealItems(sectionEl);
+  if (page === "resume") {
+    $$(".footer span").forEach(el => items.push({ el, kind: "text" }));
+  }
+  if (items.length) {
+    applyRevealItems(items, direction, {
+      stepMs: 38,
+      maxTotalMs: 560,
+      cleanupMs: 1280
+    });
+  }
+}
 
 function setActiveNavState(page) {
   const meta = scrollSpy.getPageMeta(page);
@@ -405,16 +629,20 @@ function updateScrollProgress() {
 
 function syncActiveSectionFromScroll() {
   if (viewMode !== "scroll-flow") return;
+  const currentScrollY = window.scrollY;
   updateScrollProgress();
-  if (Date.now() < scrollLockUntil) return;
+  if (Date.now() < scrollLockUntil) {
+    lastScrollY = currentScrollY;
+    return;
+  }
 
   const sections = $$(".scroll-section").map(el => ({
     id: el.dataset.scrollPage,
-    top: el.getBoundingClientRect().top + window.scrollY
+    top: el.getBoundingClientRect().top + currentScrollY
   }));
 
   const resolved = scrollSpy.resolveActiveSection({
-    scrollY: window.scrollY,
+    scrollY: currentScrollY,
     viewportHeight: window.innerHeight,
     documentHeight: document.documentElement.scrollHeight,
     sections,
@@ -422,8 +650,16 @@ function syncActiveSectionFromScroll() {
   });
 
   if (resolved && resolved !== activePage) {
+    const direction = scrollSpy.detectScrollDirection({
+      prevPage: activePage,
+      nextPage: resolved,
+      prevScrollY: lastScrollY,
+      nextScrollY: currentScrollY
+    });
     setActiveNavState(resolved);
+    triggerTabSwitchTextAnimation(resolved, direction);
   }
+  lastScrollY = currentScrollY;
 }
 
 function scheduleScrollSync() {
@@ -445,6 +681,7 @@ function setViewMode(nextMode) {
 
 function navigate(page, options = {}) {
   const targetPage = scrollSpy.PAGE_META[page] ? page : "overview";
+  const prevPage = activePage;
   const wasSinglePage = viewMode === "single-page";
 
   if (targetPage === "find-jobs") renderAllJobs();
@@ -465,6 +702,16 @@ function navigate(page, options = {}) {
         targetPage === "overview"
           ? 0
           : Math.max(0, targetEl.getBoundingClientRect().top + window.scrollY - getHeaderOffset());
+      const direction = scrollSpy.detectScrollDirection({
+        prevPage,
+        nextPage: targetPage,
+        prevScrollY: window.scrollY,
+        nextScrollY: top
+      });
+      if (direction) {
+        triggerTabSwitchTextAnimation(targetPage, direction);
+      }
+      lastScrollY = top;
       window.scrollTo({ top, behavior });
     }
     requestAnimationFrame(updateScrollProgress);
@@ -475,12 +722,21 @@ function navigate(page, options = {}) {
     $(`#page-${targetPage}`)?.classList.add("active-page");
     setActiveNavState(targetPage);
     updateScrollProgress();
+    const direction =
+      scrollSpy.detectScrollDirection({
+        prevPage,
+        nextPage: targetPage,
+        prevScrollY: window.scrollY,
+        nextScrollY: 0
+      }) || "down";
+    triggerTabSwitchTextAnimation(targetPage, direction);
     window.scrollTo({ top: 0, behavior: options.instant ? "auto" : "smooth" });
   }
 
   $("#sidebar").classList.remove("open");
 }
 
+prepareStaggerHeadings();
 $$(".nav-item").forEach(b => b.addEventListener("click", () => navigate(b.dataset.page)));
 $$(".mobile-tab-btn").forEach(b => b.addEventListener("click", () => navigate(b.dataset.page)));
 $$("[data-page-link]").forEach(b => b.addEventListener("click", () => navigate(b.dataset.pageLink)));
@@ -579,137 +835,45 @@ document.addEventListener("click", async e => {
     showToast("Application status updated");
   }
 
-  const delApp = e.target.closest("[data-del-app]");
-  if (delApp) {
-    const idVal = +delApp.dataset.delApp;
-    const idx = applications.findIndex(x => x.id === idVal);
-    if (idx === -1) return;
-    applications.splice(idx, 1);
-    renderApplications();
-    if (document.documentElement.dataset.backend === "connected") {
-      apiRequest(`/api/applications/${idVal}`, { method: "DELETE" }).catch(err =>
-        console.warn("Backend application delete failed", err)
-      );
-    }
-    showToast("Application removed");
-  }
-
-  const paidInv = e.target.closest("[data-paid-inv]");
-  if (paidInv) {
-    const idVal = +paidInv.dataset.paidInv;
-    const inv = invoices.find(x => x.id === idVal);
-    if (!inv) return;
-    inv.status = "Paid";
-    renderInvoices();
-    if (document.documentElement.dataset.backend === "connected") {
-      apiRequest(`/api/invoices/${idVal}`, {
-        method: "PATCH",
-        body: JSON.stringify({ status: "Paid" })
-      }).catch(err => console.warn("Backend invoice update failed", err));
-    }
-    showToast("Invoice marked as Paid");
-  }
-
-  const delInv = e.target.closest("[data-del-inv]");
-  if (delInv) {
-    const idVal = +delInv.dataset.delInv;
-    const idx = invoices.findIndex(x => x.id === idVal);
-    if (idx === -1) return;
-    invoices.splice(idx, 1);
-    renderInvoices();
-    if (document.documentElement.dataset.backend === "connected") {
-      apiRequest(`/api/invoices/${idVal}`, { method: "DELETE" }).catch(err =>
-        console.warn("Backend invoice delete failed", err)
-      );
-    }
-    showToast("Invoice deleted");
-  }
-
   const nudge = e.target.closest("[data-nudge]");
   if (nudge) {
     const inv = invoices.find(x => x.id === +nudge.dataset.nudge);
     if (!inv) return;
-    const savedUpi = ($("#upiIdInput")?.value || localStorage.getItem("worksphere_upi_id") || "alexkumar@upi").trim();
     let draftText = `Hello ${inv.client}, this is a friendly reminder regarding invoice #WS-${inv.id} for ₹${Number(inv.amount).toLocaleString("en-IN")}, due on ${inv.dueDate}. Please let me know if you need the invoice details again. Thank you.`;
-    let upiLink = `upi://pay?pa=${encodeURIComponent(savedUpi)}&pn=${encodeURIComponent(profile.name || "WorkSphere")}&am=${inv.amount}&cu=INR&tn=${encodeURIComponent(`Invoice WS-${inv.id}`)}`;
-    let qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(upiLink)}`;
+    let upiLink = `upi://pay?pa=alexkumar@upi&pn=${encodeURIComponent(profile.name || "WorkSphere")}&am=${inv.amount}&cu=INR&tn=${encodeURIComponent(`Invoice WS-${inv.id}`)}`;
     if (document.documentElement.dataset.backend === "connected") {
       try {
-        const res = await apiRequest(`/api/invoices/${inv.id}/reminder-draft`, {
-          method: "POST",
-          body: JSON.stringify({ upiId: savedUpi })
-        });
+        const res = await apiRequest(`/api/invoices/${inv.id}/reminder-draft`, { method: "POST" });
         if (res && res.draft) draftText = res.draft;
         if (res && res.upiLink) upiLink = res.upiLink;
-        if (res && res.qrUrl) qrUrl = res.qrUrl;
       } catch (err) {
         console.warn("Backend reminder draft failed", err);
       }
     }
     openModal(
-      "Payment reminder & UPI QR",
-      `Review reminder for #WS-${inv.id} (${inv.client}).`,
-      `<div class="notice">${escapeHtml(draftText)}</div>
-      <div style="text-align:center;margin:12px 0"><img src="${escapeHtml(qrUrl)}" alt="UPI QR" style="width:130px;height:130px;border-radius:8px;border:1px solid var(--line);background:#fff;padding:6px"></div>
-      <p class="subtle" style="word-break:break-all"><strong>UPI Link:</strong> ${escapeHtml(upiLink)}</p>
-      <label class="modal-field">Send via Resend Email (optional)<input id="nudgeEmail" type="email" placeholder="client@example.com"></label>`,
+      "Draft payment reminder",
+      `Review this reminder for #WS-${inv.id} (${inv.client}).`,
+      `<div class="notice">${escapeHtml(draftText)}</div><p class="subtle" style="margin-top:10px;word-break:break-all"><strong>UPI Payment Link:</strong> ${escapeHtml(upiLink)}</p><p class="subtle" style="margin-top:8px">Click Continue to copy the reminder + UPI link to clipboard.</p>`,
       async () => {
-        const toEmail = $("#nudgeEmail")?.value?.trim();
-        if (toEmail && document.documentElement.dataset.backend === "connected") {
-          try {
-            const sendRes = await apiRequest(`/api/invoices/${inv.id}/reminder-draft`, {
-              method: "POST",
-              body: JSON.stringify({ toEmail, upiId: savedUpi })
-            });
-            if (sendRes?.sent) {
-              showToast(`Reminder email sent to ${toEmail}`);
-              return true;
-            }
-          } catch (err) {
-            console.warn("Email send failed", err);
-          }
-        }
         try {
           await navigator.clipboard?.writeText(`${draftText}\n\nPay via UPI: ${upiLink}`);
         } catch {
           // clipboard may be blocked in non-HTTPS contexts
         }
-        showToast(toEmail ? "Copied draft (add RESEND_API_KEY to send emails)" : "Reminder draft & UPI link copied");
+        showToast("Reminder draft & UPI link copied");
         return true;
       }
     );
   }
 });
 
-$("#jobSearch").addEventListener("input", () => {
-  visibleJobsLimit = 18;
-  renderAllJobs();
-});
-$("#regionFilter")?.addEventListener("change", () => {
-  visibleJobsLimit = 18;
-  renderAllJobs();
-});
-$("#typeFilter").addEventListener("change", () => {
-  visibleJobsLimit = 18;
-  renderAllJobs();
-});
-$("#sourceFilter").addEventListener("change", () => {
-  visibleJobsLimit = 18;
-  renderAllJobs();
-});
-$("#regionChips")?.addEventListener("click", e => {
-  const chip = e.target.closest("[data-region-pick]");
-  if (!chip || !$("#regionFilter")) return;
-  $("#regionFilter").value = chip.dataset.regionPick;
-  visibleJobsLimit = 18;
-  renderAllJobs();
-});
+$("#jobSearch").addEventListener("input", renderAllJobs);
+$("#typeFilter").addEventListener("change", renderAllJobs);
+$("#sourceFilter").addEventListener("change", renderAllJobs);
 $("#resetFilters").addEventListener("click", () => {
   $("#jobSearch").value = "";
-  if ($("#regionFilter")) $("#regionFilter").value = "all";
   $("#typeFilter").value = "all";
   $("#sourceFilter").value = "all";
-  visibleJobsLimit = 18;
   renderAllJobs();
 });
 
@@ -721,30 +885,6 @@ $("#globalSearch").addEventListener("keydown", e => {
   }
 });
 
-async function extractResumeFileText(file) {
-  const lower = file.name.toLowerCase();
-  if (lower.endsWith(".pdf") && window.pdfjsLib) {
-    window.pdfjsLib.GlobalWorkerOptions.workerSrc =
-      "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
-    const buf = await file.arrayBuffer();
-    const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
-    let out = "";
-    for (let i = 1; i <= Math.min(pdf.numPages, 6); i++) {
-      const page = await pdf.getPage(i);
-      const tc = await page.getTextContent();
-      out += tc.items.map(it => it.str).join(" ") + "\n";
-    }
-    return out.trim();
-  }
-  if (lower.endsWith(".docx") && window.mammoth) {
-    const buf = await file.arrayBuffer();
-    const res = await window.mammoth.extractRawText({ arrayBuffer: buf });
-    return (res.value || "").trim();
-  }
-  const raw = await file.text();
-  return raw.replace(/[^\x20-\x7E\r\n]/g, " ").replace(/\s+/g, " ").trim();
-}
-
 $("#resumeFile").addEventListener("change", async e => {
   const f = e.target.files[0];
   if (!f) return;
@@ -755,24 +895,18 @@ $("#resumeFile").addEventListener("change", async e => {
   }
   $("#fileName").textContent = f.name;
   try {
-    const readable = await extractResumeFileText(f);
-    if (readable.length >= 25) {
+    const raw = await f.text();
+    const readable = raw.replace(/[^\x20-\x7E\r\n]/g, " ").replace(/\s+/g, " ").trim();
+    if (readable.length >= 40) {
       $("#resumeText").value = readable.slice(0, 6000);
       await runResumeAnalysis(readable, f.name);
     } else {
-      showToast("Could not extract enough text — paste resume text below");
+      showToast("File selected — paste resume text below for binary PDFs");
     }
   } catch {
     showToast("File selected — paste resume text below to analyze");
   }
 });
-
-if ($("#upiIdInput")) {
-  $("#upiIdInput").value = localStorage.getItem("worksphere_upi_id") || "";
-  $("#upiIdInput").addEventListener("input", e => {
-    localStorage.setItem("worksphere_upi_id", e.target.value.trim());
-  });
-}
 
 $("#analyzeResumeBtn").addEventListener("click", () => {
   runResumeAnalysis($("#resumeText").value, $("#fileName").textContent);
@@ -818,6 +952,59 @@ $("#saveProfile").addEventListener("click", async () => {
 });
 
 $("#notifyBtn").addEventListener("click", () => showToast("You are all caught up!"));
+
+// ---- Top Avatar Account Popover & Auth Lifecycle ----
+const topAvatarBtn = $("#topAvatar");
+const accountPopover = $("#accountPopover");
+const avatarMenuWrap = $("#avatarMenuWrap");
+const logoutBtn = $("#logoutBtn");
+let isAccountPopoverOpen = false;
+let currentAuthUser = null;
+let authController = null;
+
+function setAccountPopoverOpen(nextOpen) {
+  if (!topAvatarBtn || !accountPopover) return;
+  isAccountPopoverOpen = Boolean(nextOpen);
+  topAvatarBtn.setAttribute("aria-expanded", String(isAccountPopoverOpen));
+  topAvatarBtn.classList.toggle("is-open", isAccountPopoverOpen);
+  if (isAccountPopoverOpen) {
+    accountPopover.hidden = false;
+    void accountPopover.offsetWidth;
+    accountPopover.classList.add("open");
+  } else {
+    accountPopover.classList.remove("open");
+    accountPopover.hidden = true;
+  }
+}
+
+if (topAvatarBtn) {
+  topAvatarBtn.addEventListener("click", e => {
+    e.stopPropagation();
+    setAccountPopoverOpen(!isAccountPopoverOpen);
+  });
+}
+
+document.addEventListener("click", e => {
+  if (!isAccountPopoverOpen) return;
+  if (avatarMenuWrap && !avatarMenuWrap.contains(e.target)) {
+    setAccountPopoverOpen(false);
+  }
+});
+
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && isAccountPopoverOpen) {
+    setAccountPopoverOpen(false);
+    topAvatarBtn?.focus();
+  }
+});
+
+if (logoutBtn) {
+  logoutBtn.addEventListener("click", () => {
+    setAccountPopoverOpen(false);
+    const email = currentAuthUser?.email || profile.email || "";
+    authController?.signOut(email);
+  });
+}
 
 let modalAction = null;
 function openModal(title, desc, body, action) {
@@ -890,7 +1077,55 @@ renderApplications();
 renderInvoices();
 renderProfile();
 refreshIcons();
-scheduleScrollSync();
+
+function playOverviewEntrance() {
+  const initialOverviewItems = getSectionRevealItems($("#page-overview"));
+  if (initialOverviewItems.length) {
+    applyRevealItems(initialOverviewItems, "down", {
+      stepMs: 36,
+      maxTotalMs: 560,
+      cleanupMs: 1280
+    });
+  }
+}
+
+if (typeof window.initWorkSphereAuthUI === "function") {
+  authController = window.initWorkSphereAuthUI({
+    onAuthenticated(user) {
+      currentAuthUser = user || null;
+      if (user?.profile) {
+        profile = { ...profile, ...user.profile };
+      } else if (user) {
+        profile = { ...profile, name: user.name || profile.name, email: user.email || profile.email };
+      }
+      renderProfile();
+      renderRecommended();
+      renderAllJobs();
+      renderSaved();
+      renderApplications();
+      renderInvoices();
+      refreshIcons();
+      setViewMode("scroll-flow");
+      $$(".standalone-page").forEach(p => p.classList.remove("active-page"));
+      setActiveNavState("overview");
+      window.scrollTo({ top: 0, behavior: "auto" });
+      playOverviewEntrance();
+      scheduleScrollSync();
+    },
+    onSignedOut() {
+      currentAuthUser = null;
+      setAccountPopoverOpen(false);
+    },
+    showToast,
+    refreshIcons
+  });
+} else {
+  document.body.dataset.authState = "signed-in";
+  const shell = $("#appShell");
+  if (shell) shell.hidden = false;
+  playOverviewEntrance();
+  scheduleScrollSync();
+}
 
 // ---- Backend connection layer ----
 // The UI keeps demo data available if the API server is offline.
@@ -929,7 +1164,7 @@ scheduleScrollSync();
       invoices.splice(0, invoices.length, ...serverInvoices);
       renderInvoices();
     }
-    if (serverProfile && serverProfile.name) {
+    if (serverProfile && serverProfile.name && (!currentAuthUser || currentAuthUser.isDemo)) {
       profile = serverProfile;
       renderProfile();
     }

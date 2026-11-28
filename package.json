@@ -10,8 +10,8 @@
   "scripts": {
     "start": "node WorkSphere-Backend/src/server.js",
     "dev": "nodemon WorkSphere-Backend/src/server.js",
-    "build": "node --check WorkSphere-Backend/src/server.js && node --check WorkSphere-Frontend/api.js && node --check WorkSphere-Frontend/scroll-spy.js && node --check WorkSphere-Frontend/app.js",
-    "lint": "node --check WorkSphere-Backend/src/server.js && node --check WorkSphere-Frontend/api.js && node --check WorkSphere-Frontend/scroll-spy.js && node --check WorkSphere-Frontend/app.js"
+    "build": "node --check WorkSphere-Backend/src/auth.js && node --check WorkSphere-Backend/src/server.js && node --check WorkSphere-Frontend/api.js && node --check WorkSphere-Frontend/scroll-spy.js && node --check WorkSphere-Frontend/auth-validation.js && node --check WorkSphere-Frontend/auth-ui.js && node --check WorkSphere-Frontend/app.js",
+    "lint": "node --check WorkSphere-Backend/src/auth.js && node --check WorkSphere-Backend/src/server.js && node --check WorkSphere-Frontend/api.js && node --check WorkSphere-Frontend/scroll-spy.js && node --check WorkSphere-Frontend/auth-validation.js && node --check WorkSphere-Frontend/auth-ui.js && node --check WorkSphere-Frontend/app.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

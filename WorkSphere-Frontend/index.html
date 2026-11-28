@@ -7,11 +7,295 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="/styles.css" />
   <script src="https://unpkg.com/lucide@latest"></script>
 </head>
-<body>
-<div class="app-shell">
+<body data-auth-state="signed-out" data-auth-mode="signin">
+<section class="auth-shell" id="authView" aria-label="WorkSphere authentication">
+  <div class="auth-showcase">
+    <div class="auth-showcase-inner">
+      <div class="auth-brand-row">
+        <div class="brand auth-brand">
+          <div class="brand-mark"><i data-lucide="orbit"></i></div>
+          <span>work<span class="brand-light">sphere</span></span>
+        </div>
+      </div>
+
+      <div class="auth-hero">
+        <p class="auth-kicker">Career &amp; Freelance Command Center</p>
+        <h1>One calm workspace for opportunities, invoices, and your resume.</h1>
+        <p class="auth-lead">
+          Discover skill-matched roles across global boards, keep every application organized, and follow up on freelance invoices without juggling five tabs.
+        </p>
+
+        <ol class="auth-feature-list">
+          <li>
+            <span class="auth-feature-num">01</span>
+            <div>
+              <strong>Curated opportunity matching</strong>
+              <p>Live listings ranked against your actual skill profile across Adzuna, Remotive, Jobicy, and Arbeitnow.</p>
+            </div>
+          </li>
+          <li>
+            <span class="auth-feature-num">02</span>
+            <div>
+              <strong>PayNudge invoice tracking</strong>
+              <p>Monitor overdue and pending client payments and draft polite UPI payment reminders in seconds.</p>
+            </div>
+          </li>
+          <li>
+            <span class="auth-feature-num">03</span>
+            <div>
+              <strong>Instant ATS resume insights</strong>
+              <p>Check resume strength, detected technical skills, and concrete improvements before you apply.</p>
+            </div>
+          </li>
+        </ol>
+      </div>
+
+      <div class="auth-showcase-footer">
+        <div class="auth-metrics" aria-label="Platform highlights">
+          <div>
+            <strong>4 boards</strong>
+            <span>Live job feeds</span>
+          </div>
+          <div>
+            <strong>1 profile</strong>
+            <span>Unified workspace</span>
+          </div>
+          <div>
+            <strong>Instant</strong>
+            <span>ATS &amp; UPI drafts</span>
+          </div>
+        </div>
+        <p class="auth-copyright">© 2026 WorkSphere · Built for students, engineers, and independent freelancers</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="auth-panel">
+    <div class="auth-card">
+      <div class="auth-mobile-brand">
+        <div class="brand-mark"><i data-lucide="orbit"></i></div>
+        <span>work<span class="brand-light">sphere</span></span>
+      </div>
+
+      <div class="auth-tabs" role="tablist" aria-label="Choose sign in or create account">
+        <button
+          type="button"
+          class="auth-tab active"
+          id="authTabSignIn"
+          role="tab"
+          aria-selected="true"
+          aria-controls="signInForm"
+        >Sign in</button>
+        <button
+          type="button"
+          class="auth-tab"
+          id="authTabSignUp"
+          role="tab"
+          aria-selected="false"
+          aria-controls="signUpForm"
+        >Sign up</button>
+      </div>
+
+      <div class="auth-notice" id="authNotice" role="status" aria-live="polite" hidden>
+        <i data-lucide="check-circle-2"></i>
+        <span id="authNoticeText"></span>
+      </div>
+
+      <div class="auth-alert" id="authAlert" role="alert" aria-live="assertive" hidden>
+        <i data-lucide="alert-circle"></i>
+        <span id="authAlertText"></span>
+      </div>
+
+      <form class="auth-form" id="signInForm" novalidate aria-labelledby="signInHeading">
+        <div class="auth-form-header">
+          <h2 id="signInHeading">Welcome back</h2>
+          <p>Sign in with your WorkSphere email and password to continue.</p>
+        </div>
+
+        <div class="auth-field">
+          <label for="signinEmail">Email address</label>
+          <input
+            id="signinEmail"
+            name="email"
+            type="email"
+            autocomplete="email"
+            placeholder="you@example.com"
+            data-field="email"
+            required
+          />
+          <p class="auth-field-error" data-error-for="email" hidden></p>
+        </div>
+
+        <div class="auth-field">
+          <label for="signinPassword">Password</label>
+          <div class="auth-password-wrap">
+            <input
+              id="signinPassword"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              placeholder="Enter your password"
+              data-field="password"
+              required
+            />
+            <button
+              type="button"
+              class="auth-eye-btn"
+              data-toggle-password="signinPassword"
+              aria-label="Show password"
+              aria-pressed="false"
+            ><i data-lucide="eye"></i></button>
+          </div>
+          <p class="auth-field-error" data-error-for="password" hidden></p>
+        </div>
+
+        <button type="submit" class="primary-btn auth-submit-btn" id="signInSubmitBtn">
+          <span>Sign in</span>
+          <i data-lucide="arrow-right"></i>
+        </button>
+
+        <div class="auth-divider"><span>or explore right away</span></div>
+
+        <button type="button" class="auth-demo-btn" id="demoSignInBtn">
+          <i data-lucide="compass"></i>
+          <span>Continue with demo workspace</span>
+        </button>
+
+        <p class="auth-switch-copy">
+          New to WorkSphere?
+          <button type="button" class="auth-link-btn" id="switchToSignUp">Create an account</button>
+        </p>
+      </form>
+
+      <form class="auth-form" id="signUpForm" novalidate hidden aria-labelledby="signUpHeading">
+        <div class="auth-form-header">
+          <h2 id="signUpHeading">Create your account</h2>
+          <p>Set up your profile to match roles, track applications, and manage invoices.</p>
+        </div>
+
+        <div class="auth-field-row">
+          <div class="auth-field">
+            <label for="signupName">Full name</label>
+            <input
+              id="signupName"
+              name="name"
+              type="text"
+              autocomplete="name"
+              placeholder="e.g. Priya Nair"
+              data-field="name"
+              required
+            />
+            <p class="auth-field-error" data-error-for="name" hidden></p>
+          </div>
+
+          <div class="auth-field">
+            <label for="signupRole">Preferred role <span class="auth-optional">(optional)</span></label>
+            <input
+              id="signupRole"
+              name="preferredRole"
+              type="text"
+              placeholder="e.g. Frontend Engineer"
+              data-field="preferredRole"
+            />
+            <p class="auth-field-error" data-error-for="preferredRole" hidden></p>
+          </div>
+        </div>
+
+        <div class="auth-field">
+          <label for="signupEmail">Email address</label>
+          <input
+            id="signupEmail"
+            name="email"
+            type="email"
+            autocomplete="email"
+            placeholder="you@example.com"
+            data-field="email"
+            required
+          />
+          <p class="auth-field-error" data-error-for="email" hidden></p>
+        </div>
+
+        <div class="auth-field">
+          <label for="signupPassword">Password</label>
+          <div class="auth-password-wrap">
+            <input
+              id="signupPassword"
+              name="password"
+              type="password"
+              autocomplete="new-password"
+              placeholder="8+ characters with letters &amp; numbers"
+              data-field="password"
+              required
+            />
+            <button
+              type="button"
+              class="auth-eye-btn"
+              data-toggle-password="signupPassword"
+              aria-label="Show password"
+              aria-pressed="false"
+            ><i data-lucide="eye"></i></button>
+          </div>
+          <div class="password-strength" id="passwordStrengthMeter" data-score="0">
+            <div class="strength-bars" aria-hidden="true">
+              <span class="strength-bar"></span>
+              <span class="strength-bar"></span>
+              <span class="strength-bar"></span>
+              <span class="strength-bar"></span>
+            </div>
+            <span class="strength-label" id="passwordStrengthLabel">Enter a password</span>
+          </div>
+          <p class="auth-field-error" data-error-for="password" hidden></p>
+        </div>
+
+        <div class="auth-field">
+          <label for="signupConfirmPassword">Confirm password</label>
+          <div class="auth-password-wrap">
+            <input
+              id="signupConfirmPassword"
+              name="confirmPassword"
+              type="password"
+              autocomplete="new-password"
+              placeholder="Re-enter your password"
+              data-field="confirmPassword"
+              required
+            />
+            <button
+              type="button"
+              class="auth-eye-btn"
+              data-toggle-password="signupConfirmPassword"
+              aria-label="Show confirm password"
+              aria-pressed="false"
+            ><i data-lucide="eye"></i></button>
+          </div>
+          <p class="auth-field-error" data-error-for="confirmPassword" hidden></p>
+        </div>
+
+        <div class="auth-checkbox-wrap">
+          <label class="auth-checkbox" for="signupTerms">
+            <input type="checkbox" id="signupTerms" name="acceptTerms" data-field="acceptTerms" />
+            <span>I agree to WorkSphere’s workspace terms and privacy guidelines.</span>
+          </label>
+          <p class="auth-field-error" data-error-for="acceptTerms" hidden></p>
+        </div>
+
+        <button type="submit" class="primary-btn auth-submit-btn" id="signUpSubmitBtn">
+          <span>Create account</span>
+          <i data-lucide="arrow-right"></i>
+        </button>
+
+        <p class="auth-switch-copy">
+          Already have an account?
+          <button type="button" class="auth-link-btn" id="switchToSignIn">Sign in</button>
+        </p>
+      </form>
+    </div>
+  </div>
+</section>
+
+<div class="app-shell" id="appShell" hidden>
   <aside class="sidebar" id="sidebar">
     <div class="brand"><div class="brand-mark"><i data-lucide="orbit"></i></div><span>work<span class="brand-light">sphere</span></span></div>
     <div class="workspace-label active-group" data-group="workspace">WORKSPACE</div>
@@ -42,7 +326,32 @@
       <div class="top-actions">
         <div class="search-global"><i data-lucide="search"></i><input id="globalSearch" placeholder="Search anything..." aria-label="Search opportunities" /></div>
         <button class="icon-btn" title="Notifications" aria-label="Notifications" id="notifyBtn"><i data-lucide="bell"></i><span class="notification-dot"></span></button>
-        <div class="top-avatar" id="topAvatar">AK</div>
+        <div class="avatar-menu-wrap" id="avatarMenuWrap">
+          <button
+            type="button"
+            class="top-avatar"
+            id="topAvatar"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            aria-controls="accountPopover"
+            aria-label="Account menu"
+            title="Account menu"
+          >AK</button>
+          <div class="account-popover" id="accountPopover" role="menu" aria-labelledby="topAvatar" hidden>
+            <div class="account-popover-header">
+              <div class="avatar popover-avatar" id="popoverAvatar">AK</div>
+              <div class="account-popover-meta">
+                <strong id="popoverUserName">Alex Kumar</strong>
+                <span id="popoverUserEmail">alex@example.com</span>
+              </div>
+            </div>
+            <div class="account-popover-divider" role="separator"></div>
+            <button type="button" class="account-popover-logout" id="logoutBtn" role="menuitem">
+              <i data-lucide="log-out"></i>
+              <span>Log out</span>
+            </button>
+          </div>
+        </div>
       </div>
       <div class="scroll-progress-bar" aria-hidden="true"><span id="scrollProgressFill"></span></div>
     </header>
@@ -62,7 +371,7 @@
       <div class="stats-grid">
         <div class="stat-card"><div class="stat-top"><span>Matched opportunities</span><span class="stat-icon purple"><i data-lucide="target"></i></span></div><div class="stat-number" id="matchedStat">06</div><div class="stat-foot"><span class="trend"><i data-lucide="trending-up"></i> +18%</span> vs. last week</div></div>
         <div class="stat-card"><div class="stat-top"><span>Applications sent</span><span class="stat-icon blue"><i data-lucide="send"></i></span></div><div class="stat-number" id="applicationStat">03</div><div class="stat-foot"><span class="trend"><i data-lucide="trending-up"></i> +2</span> this week</div></div>
-        <div class="stat-card"><div class="stat-top"><span>Profile strength</span><span class="stat-icon green"><i data-lucide="shield-check"></i></span></div><div class="stat-number"><span id="profileStrengthNum">78</span><span class="small-percent">%</span></div><div class="progress"><span id="profileStrengthBar" style="width:78%"></span></div><div class="stat-foot" id="profileStrengthFoot">Complete your profile details</div></div>
+        <div class="stat-card"><div class="stat-top"><span>Profile strength</span><span class="stat-icon green"><i data-lucide="shield-check"></i></span></div><div class="stat-number">78<span class="small-percent">%</span></div><div class="progress"><span style="width:78%"></span></div><div class="stat-foot">Almost there — add 2 projects</div></div>
         <div class="stat-card"><div class="stat-top"><span>Pending invoices</span><span class="stat-icon orange"><i data-lucide="receipt"></i></span></div><div class="stat-number" id="overviewPendingAmount">₹18,500</div><div class="stat-foot" id="overviewPendingFoot"><span class="warning-text">2 invoices</span> awaiting payment</div></div>
       </div>
 
@@ -76,7 +385,7 @@
         <div class="right-column">
           <div class="profile-card">
             <div class="section-heading compact"><div><h2>Your profile</h2><p>Make your profile stand out.</p></div><button class="small-icon" data-page-link="profile"><i data-lucide="arrow-up-right"></i></button></div>
-            <div class="profile-score"><div class="score-ring" id="profileScoreRing"><div><strong id="profileScoreRingText">78%</strong><span>Complete</span></div></div><div class="score-copy"><strong>Profile completeness</strong><p>Your skills &amp; details power live match scores.</p></div></div>
+            <div class="profile-score"><div class="score-ring"><div><strong>78%</strong><span>Complete</span></div></div><div class="score-copy"><strong>Great progress!</strong><p>A few more details can improve your match quality.</p></div></div>
             <div class="profile-check"><span class="check yes"><i data-lucide="check"></i></span> Basic information <span>Done</span></div>
             <div class="profile-check"><span class="check yes"><i data-lucide="check"></i></span> Skills & interests <span>Done</span></div>
             <div class="profile-check"><span class="check no"><i data-lucide="plus"></i></span> Add project portfolio <a data-page-link="profile">Add</a></div>
@@ -90,8 +399,7 @@
 
     <section class="page scroll-section" id="page-find-jobs" data-scroll-page="find-jobs" data-scroll-group="workspace">
       <div class="page-title-row"><div><div class="eyebrow">DISCOVER YOUR NEXT MOVE</div><h1>Find opportunities</h1><p class="muted">Explore roles picked for your skills, interests and goals.</p></div><div class="result-label" id="jobsSourceLabel"><span class="live-dot"></span> Live &amp; demo listings</div></div>
-      <div class="filter-bar"><div class="job-search"><i data-lucide="search"></i><input id="jobSearch" placeholder="Job title, skill, company or country..." /></div><select id="regionFilter"><option value="all">All regions</option><option>Worldwide</option><option>India</option><option>USA</option><option>Europe</option><option>UK</option><option>Canada</option><option>APAC</option><option>LATAM</option></select><select id="typeFilter"><option value="all">All types</option><option>Internship</option><option>Full-time</option><option>Freelance</option></select><select id="sourceFilter"><option value="all">All platforms</option><option>Jobicy</option><option>Remotive</option><option>Arbeitnow</option><option>Remote OK</option><option>Himalayas</option><option>Adzuna</option></select><button class="filter-reset" id="resetFilters"><i data-lucide="rotate-ccw"></i> Reset</button></div>
-      <div class="region-chips" id="regionChips"></div>
+      <div class="filter-bar"><div class="job-search"><i data-lucide="search"></i><input id="jobSearch" placeholder="Job title, skill or company..." /></div><select id="typeFilter"><option value="all">All types</option><option>Internship</option><option>Full-time</option><option>Freelance</option></select><select id="sourceFilter"><option value="all">All platforms</option><option>Jobicy</option><option>Remotive</option><option>Arbeitnow</option><option>Adzuna</option></select><button class="filter-reset" id="resetFilters"><i data-lucide="rotate-ccw"></i> Reset</button></div>
       <div class="results-meta"><span id="resultCount">6 opportunities</span><span>Sorted by <strong>Best match</strong> <i data-lucide="chevron-down"></i></span></div>
       <div class="jobs-grid" id="allJobs"></div>
     </section>
@@ -129,7 +437,7 @@
 
     <section class="page standalone-page" id="page-settings">
       <div class="page-title-row"><div><div class="eyebrow">PREFERENCES</div><h1>Settings</h1><p class="muted">Manage your workspace preferences.</p></div></div>
-      <div class="form-card settings-card"><h2>Notifications</h2><div class="setting-row"><div><strong>Opportunity alerts</strong><p>Get notified about new matching opportunities.</p></div><label class="switch"><input type="checkbox" checked><span></span></label></div><div class="setting-row"><div><strong>Application updates</strong><p>Receive updates when application status changes.</p></div><label class="switch"><input type="checkbox" checked><span></span></label></div><div class="setting-row"><div><strong>Payment reminders</strong><p>Keep track of upcoming and overdue invoices.</p></div><label class="switch"><input type="checkbox"><span></span></label></div><div class="setting-row"><div><strong>PayNudge UPI ID</strong><p>Used to generate scannable UPI QR &amp; payment links.</p></div><input id="upiIdInput" placeholder="yourname@upi" style="border:1px solid var(--line);border-radius:7px;padding:8px 10px;font-size:11px;width:180px"></div></div>
+      <div class="form-card settings-card"><h2>Notifications</h2><div class="setting-row"><div><strong>Opportunity alerts</strong><p>Get notified about new matching opportunities.</p></div><label class="switch"><input type="checkbox" checked><span></span></label></div><div class="setting-row"><div><strong>Application updates</strong><p>Receive updates when application status changes.</p></div><label class="switch"><input type="checkbox" checked><span></span></label></div><div class="setting-row"><div><strong>Payment reminders</strong><p>Keep track of upcoming and overdue invoices.</p></div><label class="switch"><input type="checkbox"><span></span></label></div></div>
     </section>
 
     <footer class="footer"><span>© 2026 WorkSphere</span><span>Built to bring your next opportunity closer <i data-lucide="heart"></i></span></footer>
@@ -138,10 +446,10 @@
 
 <div class="toast" id="toast"><i data-lucide="check-circle-2"></i><span id="toastText">Done</span></div>
 <div class="modal-backdrop" id="modalBackdrop"><div class="modal"><button class="modal-close" id="closeModal"><i data-lucide="x"></i></button><div class="modal-icon"><i data-lucide="sparkles"></i></div><h2 id="modalTitle">Create invoice</h2><p id="modalDesc">Add a new invoice to your PayNudge workspace.</p><div id="modalBody"></div><div class="modal-actions"><button class="secondary-btn" id="cancelModal">Cancel</button><button class="primary-btn" id="confirmModal">Continue</button></div></div></div>
-<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
-<script src="api.js"></script>
-<script src="scroll-spy.js"></script>
-<script src="app.js"></script>
+<script src="/api.js"></script>
+<script src="/scroll-spy.js"></script>
+<script src="/auth-validation.js"></script>
+<script src="/auth-ui.js"></script>
+<script src="/app.js"></script>
 </body>
 </html>
