@@ -94,6 +94,9 @@ function renderRecommended() {
   refreshIcons();
 }
 
+let showAllJobs = false;
+const INITIAL_JOBS_VISIBLE = 6;
+
 function renderAllJobs() {
   const q = ($("#jobSearch")?.value || "").toLowerCase();
   const type = $("#typeFilter")?.value || "all";
@@ -105,9 +108,26 @@ function renderAllJobs() {
       `${j.title} ${j.company} ${(j.skills || []).join(" ")}`.toLowerCase().includes(q)
   );
   $("#resultCount").textContent = `${list.length} opportunities`;
-  $("#allJobs").innerHTML = list.length
-    ? list.map(jobCard).join("")
-    : `<div class="empty-state">${icon("search")}<strong>No opportunities found</strong>Try changing your search or filters.</div>`;
+  if (!list.length) {
+    $("#allJobs").innerHTML = `<div class="empty-state">${icon("search")}<strong>No opportunities found</strong>Try changing your search or filters.</div>`;
+    refreshIcons();
+    return;
+  }
+  const hasFilter = Boolean(q || type !== "all" || source !== "all");
+  const visibleList = showAllJobs || hasFilter ? list : list.slice(0, INITIAL_JOBS_VISIBLE);
+  const toggleBtn =
+    !hasFilter && list.length > INITIAL_JOBS_VISIBLE
+      ? `<div class="jobs-toggle-wrap"><button class="secondary-btn" id="toggleAllJobsBtn" type="button">${showAllJobs ? `Show fewer opportunities ${icon("chevron-up")}` : `Show all ${list.length} opportunities ${icon("chevron-down")}`}</button></div>`
+      : "";
+  $("#allJobs").innerHTML = visibleList.map(jobCard).join("") + toggleBtn;
+  const btn = $("#toggleAllJobsBtn");
+  if (btn) {
+    btn.addEventListener("click", () => {
+      showAllJobs = !showAllJobs;
+      renderAllJobs();
+      scheduleScrollSync();
+    });
+  }
   refreshIcons();
 }
 
@@ -249,38 +269,180 @@ async function runResumeAnalysis(text, fileName) {
   showToast("Resume analyzed locally");
 }
 
-function navigate(page) {
-  $$(".page").forEach(p => p.classList.remove("active-page"));
-  $(`#page-${page}`)?.classList.add("active-page");
-  $$(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.page === page));
-  const label =
-    page === "overview"
-      ? "Overview"
-      : page === "find-jobs"
-      ? "Find opportunities"
-      : page === "saved"
-      ? "Saved jobs"
-      : page === "applications"
-      ? "Applications"
-      : page === "paynudge"
-      ? "PayNudge"
-      : page === "resume"
-      ? "Resume analyzer"
-      : page === "profile"
-      ? "My profile"
-      : "Settings";
-  $("#crumb").textContent = label;
+const scrollSpy = window.WorkSphereScrollSpy;
+let viewMode = "scroll-flow";
+let activePage = "overview";
+let scrollLockUntil = 0;
+let scrollRafPending = false;
+
+function setActiveNavState(page) {
+  const meta = scrollSpy.getPageMeta(page);
+  activePage = page;
+
+  $$(".nav-item").forEach(btn => {
+    const isActive = btn.dataset.page === page;
+    btn.classList.toggle("active", isActive);
+    if (isActive) btn.setAttribute("aria-current", "page");
+    else btn.removeAttribute("aria-current");
+  });
+
+  $$(".workspace-label[data-group]").forEach(label => {
+    label.classList.toggle("active-group", label.dataset.group === meta.group);
+  });
+
+  $$(".mobile-tab-btn").forEach(btn => {
+    const isActive = btn.dataset.page === page;
+    btn.classList.toggle("active", isActive);
+    if (isActive) {
+      btn.setAttribute("aria-current", "page");
+      const tabsWrap = $("#mobileScrollTabs");
+      if (tabsWrap && tabsWrap.offsetParent !== null) {
+        btn.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+      }
+    } else {
+      btn.removeAttribute("aria-current");
+    }
+  });
+
+  $$(".scroll-section").forEach(sec => {
+    sec.classList.toggle("is-in-view", sec.dataset.scrollPage === page);
+  });
+
+  const crumbGroup = $("#crumbGroup");
+  if (crumbGroup) crumbGroup.textContent = meta.groupLabel;
+  $("#crumb").textContent = meta.label;
+
+  document.body.dataset.activePage = page;
+  document.body.dataset.activeGroup = meta.group;
+}
+
+function getHeaderOffset() {
+  const topbar = $(".topbar");
+  const mobileTabs = $("#mobileScrollTabs");
+  let offset = topbar ? topbar.getBoundingClientRect().height : 76;
+  if (mobileTabs && mobileTabs.offsetParent !== null) {
+    offset += mobileTabs.getBoundingClientRect().height;
+  }
+  return Math.round(offset + 14);
+}
+
+function updateScrollProgress() {
+  const fill = $("#scrollProgressFill");
+  if (!fill) return;
+  if (viewMode !== "scroll-flow") {
+    fill.style.width = "0%";
+    return;
+  }
+  const progress = scrollSpy.computeScrollProgress({
+    scrollY: window.scrollY,
+    viewportHeight: window.innerHeight,
+    documentHeight: document.documentElement.scrollHeight
+  });
+  fill.style.width = `${progress}%`;
+}
+
+function syncActiveSectionFromScroll() {
+  if (viewMode !== "scroll-flow") return;
+  updateScrollProgress();
+  if (Date.now() < scrollLockUntil) return;
+
+  const sections = $$(".scroll-section").map(el => ({
+    id: el.dataset.scrollPage,
+    top: el.getBoundingClientRect().top + window.scrollY
+  }));
+
+  const resolved = scrollSpy.resolveActiveSection({
+    scrollY: window.scrollY,
+    viewportHeight: window.innerHeight,
+    documentHeight: document.documentElement.scrollHeight,
+    sections,
+    headerOffset: getHeaderOffset()
+  });
+
+  if (resolved && resolved !== activePage) {
+    setActiveNavState(resolved);
+  }
+}
+
+function scheduleScrollSync() {
+  if (scrollRafPending) return;
+  scrollRafPending = true;
+  requestAnimationFrame(() => {
+    scrollRafPending = false;
+    syncActiveSectionFromScroll();
+  });
+}
+
+function setViewMode(nextMode) {
+  viewMode = nextMode;
+  const main = $("#mainContainer");
+  if (!main) return;
+  main.classList.toggle("scroll-flow-mode", nextMode === "scroll-flow");
+  main.classList.toggle("single-page-mode", nextMode === "single-page");
+}
+
+function navigate(page, options = {}) {
+  const targetPage = scrollSpy.PAGE_META[page] ? page : "overview";
+  const wasSinglePage = viewMode === "single-page";
+
+  if (targetPage === "find-jobs") renderAllJobs();
+  if (targetPage === "saved") renderSaved();
+  if (targetPage === "applications") renderApplications();
+  if (targetPage === "paynudge") renderInvoices();
+
+  if (scrollSpy.isScrollFlowPage(targetPage)) {
+    setViewMode("scroll-flow");
+    $$(".standalone-page").forEach(p => p.classList.remove("active-page"));
+    setActiveNavState(targetPage);
+
+    const targetEl = $(`#page-${targetPage}`);
+    if (targetEl) {
+      const behavior = options.instant || wasSinglePage ? "auto" : "smooth";
+      scrollLockUntil = behavior === "smooth" ? Date.now() + 750 : 0;
+      const top =
+        targetPage === "overview"
+          ? 0
+          : Math.max(0, targetEl.getBoundingClientRect().top + window.scrollY - getHeaderOffset());
+      window.scrollTo({ top, behavior });
+    }
+    requestAnimationFrame(updateScrollProgress);
+  } else {
+    setViewMode("single-page");
+    scrollLockUntil = 0;
+    $$(".standalone-page").forEach(p => p.classList.remove("active-page"));
+    $(`#page-${targetPage}`)?.classList.add("active-page");
+    setActiveNavState(targetPage);
+    updateScrollProgress();
+    window.scrollTo({ top: 0, behavior: options.instant ? "auto" : "smooth" });
+  }
+
   $("#sidebar").classList.remove("open");
-  if (page === "find-jobs") renderAllJobs();
-  if (page === "saved") renderSaved();
-  if (page === "applications") renderApplications();
-  if (page === "paynudge") renderInvoices();
-  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 $$(".nav-item").forEach(b => b.addEventListener("click", () => navigate(b.dataset.page)));
+$$(".mobile-tab-btn").forEach(b => b.addEventListener("click", () => navigate(b.dataset.page)));
 $$("[data-page-link]").forEach(b => b.addEventListener("click", () => navigate(b.dataset.pageLink)));
 $("#mobileMenu").addEventListener("click", () => $("#sidebar").classList.toggle("open"));
+
+window.addEventListener("scroll", scheduleScrollSync, { passive: true });
+window.addEventListener("resize", scheduleScrollSync, { passive: true });
+window.addEventListener(
+  "wheel",
+  () => {
+    scrollLockUntil = 0;
+  },
+  { passive: true }
+);
+window.addEventListener(
+  "touchstart",
+  () => {
+    scrollLockUntil = 0;
+  },
+  { passive: true }
+);
+
+setActiveNavState("overview");
+updateScrollProgress();
 
 document.addEventListener("click", async e => {
   const save = e.target.closest("[data-save]");
@@ -544,6 +706,7 @@ renderApplications();
 renderInvoices();
 renderProfile();
 refreshIcons();
+scheduleScrollSync();
 
 // ---- Backend connection layer ----
 // The UI keeps demo data available if the API server is offline.
@@ -595,5 +758,7 @@ refreshIcons();
     }
   } catch (error) {
     console.warn("Could not load backend data; using demo data.", error);
+  } finally {
+    scheduleScrollSync();
   }
 })();
