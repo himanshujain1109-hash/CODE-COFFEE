@@ -14,21 +14,21 @@ const {
 } = require("./scroll-spy.js");
 
 const mockSections = [
-  { id: "overview", top: 80 },
-  { id: "find-jobs", top: 920 },
-  { id: "saved", top: 1680 },
-  { id: "applications", top: 2220 },
-  { id: "paynudge", top: 2820 },
+  { id: "paynudge", top: 80 },
+  { id: "overview", top: 820 },
+  { id: "find-jobs", top: 1620 },
+  { id: "saved", top: 2380 },
+  { id: "applications", top: 2920 },
   { id: "resume", top: 3480 }
 ];
 
 test("scroll flow includes workspace and freelancer tools tabs in order, excluding preferences", () => {
   assert.deepEqual(SCROLL_FLOW_PAGES, [
+    "paynudge",
     "overview",
     "find-jobs",
     "saved",
     "applications",
-    "paynudge",
     "resume"
   ]);
   assert.equal(isScrollFlowPage("overview"), true);
@@ -41,35 +41,35 @@ test("scroll flow includes workspace and freelancer tools tabs in order, excludi
 test("page metadata reports correct group labels for workspace, freelancer tools, and preferences", () => {
   assert.equal(getPageMeta("overview").groupLabel, "Workspace");
   assert.equal(getPageMeta("applications").group, "workspace");
-  assert.equal(getPageMeta("paynudge").groupLabel, "Freelancer Tools");
+  assert.equal(getPageMeta("paynudge").groupLabel, "PayNudge Hero");
   assert.equal(getPageMeta("resume").group, "freelancer");
   assert.equal(getPageMeta("profile").groupLabel, "Preferences");
   assert.equal(getPageMeta("settings").group, "preferences");
 });
 
-test("resolveActiveSection transitions sequentially from overview through workspace and freelancer tools", () => {
+test("resolveActiveSection transitions sequentially from paynudge through workspace and freelancer tools", () => {
   const viewportHeight = 900;
   const documentHeight = 4100;
 
   assert.equal(
     resolveActiveSection({ scrollY: 0, viewportHeight, documentHeight, sections: mockSections }),
+    "paynudge"
+  );
+  assert.equal(
+    resolveActiveSection({ scrollY: 620, viewportHeight, documentHeight, sections: mockSections }),
     "overview"
   );
   assert.equal(
-    resolveActiveSection({ scrollY: 700, viewportHeight, documentHeight, sections: mockSections }),
+    resolveActiveSection({ scrollY: 1420, viewportHeight, documentHeight, sections: mockSections }),
     "find-jobs"
   );
   assert.equal(
-    resolveActiveSection({ scrollY: 1460, viewportHeight, documentHeight, sections: mockSections }),
+    resolveActiveSection({ scrollY: 2180, viewportHeight, documentHeight, sections: mockSections }),
     "saved"
   );
   assert.equal(
-    resolveActiveSection({ scrollY: 2020, viewportHeight, documentHeight, sections: mockSections }),
+    resolveActiveSection({ scrollY: 2720, viewportHeight, documentHeight, sections: mockSections }),
     "applications"
-  );
-  assert.equal(
-    resolveActiveSection({ scrollY: 2620, viewportHeight, documentHeight, sections: mockSections }),
-    "paynudge"
   );
   assert.equal(
     resolveActiveSection({ scrollY: 3180, viewportHeight, documentHeight, sections: mockSections }),

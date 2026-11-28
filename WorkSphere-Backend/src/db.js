@@ -1,27 +1,73 @@
+const crypto = require("crypto");
+const { addDaysToIsoDate, daysBetweenDates, getNow, setDemoOffsetDays, toIsoDate } = require("./time");
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const INDIAN_PHONE_RE = /^(?:\+91[\-\s]?|91[\-\s]?|0)?([6-9]\d{9})$/;
+
+function validateClientInput({ name, email = "", phone = "", optedOut = false } = {}) {
+  const errors = {};
+  const cleanName = String(name || "").trim();
+  const cleanEmail = String(email || "").trim().toLowerCase();
+  const rawPhone = String(phone || "").trim();
+  const strippedPhone = rawPhone.replace(/[\s()-]/g, "");
+  let cleanPhone = "";
+
+  if (cleanName.length < 2) {
+    errors.name = "Client name must be at least 2 characters.";
+  } else if (cleanName.length > 100) {
+    errors.name = "Client name must be 100 characters or fewer.";
+  }
+
+  if (cleanEmail && (!EMAIL_RE.test(cleanEmail) || cleanEmail.length > 160)) {
+    errors.email = "Please enter a valid email address.";
+  }
+
+  if (rawPhone) {
+    const match = strippedPhone.match(INDIAN_PHONE_RE);
+    if (!match) {
+      errors.phone = "Enter a valid 10-digit Indian mobile number (e.g. +91 9876543210).";
+    } else {
+      cleanPhone = `+91${match[1]}`;
+    }
+  }
+
+  return {
+    valid: Object.keys(errors).length === 0,
+    errors,
+    data: {
+      name: cleanName,
+      email: cleanEmail,
+      phone: cleanPhone,
+      optedOut: Boolean(optedOut)
+    }
+  };
+}
+
 const DEFAULT_APPLICATIONS = [
   { id: 1, title: "Data Analyst Intern", company: "Nova Analytics", date: "24 Nov 2026", source: "Adzuna", status: "Interview", logo: "N", tone: "violet" },
   { id: 2, title: "Junior Python Developer", company: "Stackloop", date: "21 Nov 2026", source: "Jobicy", status: "In review", logo: "S", tone: "blue" },
   { id: 3, title: "Business Intelligence Intern", company: "FinEdge", date: "19 Nov 2026", source: "Adzuna", status: "Submitted", logo: "F", tone: "orange" }
 ];
 
-const DEFAULT_INVOICES = [
-  { id: 104, client: "Bright Studio", amount: 8500, dueDate: "2026-11-12", status: "Overdue" },
-  { id: 103, client: "Pixel Works", amount: 10000, dueDate: "2026-11-30", status: "Pending" },
-  { id: 102, client: "Northstar Co.", amount: 12000, dueDate: "2026-11-05", status: "Paid" }
-];
-
 const DEFAULT_PROFILE = {
-  name: "Alex Kumar",
-  email: "alex@example.com",
-  education: "B.Tech Computer Science",
-  preferredRole: "Data Analyst / Python Developer",
-  skills: ["Python", "SQL", "Data Analysis", "Excel", "React", "Power BI"],
-  about: "Curious B.Tech student interested in building useful products and solving problems with data and technology."
+  name: "Riya Sharma",
+  email: "riya@paynudge.in",
+  education: "B.Des Communication Design",
+  preferredRole: "Freelance Brand & UI/UX Designer",
+  skills: ["Brand Identity", "Figma", "UI/UX", "Packaging", "Motion Graphics", "Webflow"],
+  about: "Independent freelance brand & UI/UX designer in Bengaluru using PayNudge to recover overdue client invoices without awkward follow-ups.",
+  upiId: "riya.designs@upi",
+  hasUdyam: true
 };
 
 const memSavedJobIds = new Set(["1", "2", "4"]);
 const memApplications = [...DEFAULT_APPLICATIONS];
-const memInvoices = [...DEFAULT_INVOICES];
+const memInvoices = [];
+const memClients = [];
+const memNudges = [];
+const memPaymentPromises = [];
+const memInvoiceEvents = [];
+let memAppSettings = { demoOffsetDays: 0, bankRate: 6.5, hasUdyam: false };
 let memProfile = { ...DEFAULT_PROFILE };
 const memUsers = new Map();
 
@@ -185,13 +231,414 @@ async function deleteApplication(id) {
 }
 
 function mapInvoiceRow(row) {
+  const numId = Number(row.id);
   return {
-    id: Number(row.id),
+    id: numId,
+    invoiceNumber: row.invoice_number || row.invoiceNumber || `WS-${numId}`,
     client: row.client,
+    clientId: row.client_id ?? row.clientId ?? null,
+    description: row.description || "",
     amount: Number(row.amount),
     dueDate: row.due_date ?? row.dueDate,
-    status: row.status
+    lateFeePercentPerMonth: Number(row.late_fee_percent_per_month ?? row.lateFeePercentPerMonth ?? 2.0),
+    interestMode: row.interest_mode ?? row.interestMode ?? "contractual",
+    status: row.status,
+    paidAt: row.paid_at ?? row.paidAt ?? null,
+    publicToken: row.public_token ?? row.publicToken ?? null
   };
+}
+
+function mapClientRow(row) {
+  return {
+    id: Number(row.id),
+    name: row.name,
+    email: row.email || "",
+    phone: row.phone || "",
+    optedOut: Boolean(row.opted_out ?? row.optedOut),
+    createdAt: row.created_at ?? row.createdAt ?? null
+  };
+}
+
+async function listClients() {
+  if (!isSupabaseConfigured()) return memClients;
+  try {
+    const rows = await supabaseFetch("clients?select=*&order=id.desc");
+    return (rows || []).map(mapClientRow);
+  } catch (err) {
+    console.warn("Supabase clients read failed:", err.message);
+    return memClients;
+  }
+}
+
+async function createClient({ name, email = "", phone = "", optedOut = false }) {
+  if (!isSupabaseConfigured()) {
+    const item = {
+      id: Math.max(0, ...memClients.map(c => c.id)) + 1,
+      name,
+      email,
+      phone,
+      optedOut: Boolean(optedOut),
+      createdAt: getNow().toISOString()
+    };
+    memClients.unshift(item);
+    return item;
+  }
+  const inserted = await supabaseFetch("clients", {
+    method: "POST",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify({ name, email, phone, opted_out: Boolean(optedOut) })
+  });
+  return inserted?.[0] ? mapClientRow(inserted[0]) : null;
+}
+
+async function getClientById(id) {
+  const numId = Number(id);
+  if (!numId) return null;
+  if (!isSupabaseConfigured()) {
+    return memClients.find(c => c.id === numId) || null;
+  }
+  const rows = await supabaseFetch(`clients?id=eq.${numId}&limit=1`);
+  return rows?.[0] ? mapClientRow(rows[0]) : null;
+}
+
+async function updateClient(id, { name, email, phone, optedOut } = {}) {
+  const numId = Number(id);
+  const patch = {};
+  if (typeof name === "string") patch.name = name.trim();
+  if (typeof email === "string") patch.email = email.trim().toLowerCase();
+  if (typeof phone === "string") patch.phone = phone.trim();
+  if (typeof optedOut === "boolean") patch.opted_out = optedOut;
+
+  if (!isSupabaseConfigured()) {
+    const existing = memClients.find(c => c.id === numId);
+    if (!existing) return null;
+    if (patch.name !== undefined) existing.name = patch.name;
+    if (patch.email !== undefined) existing.email = patch.email;
+    if (patch.phone !== undefined) existing.phone = patch.phone;
+    if (patch.opted_out !== undefined) existing.optedOut = patch.opted_out;
+    return existing;
+  }
+  const updated = await supabaseFetch(`clients?id=eq.${numId}`, {
+    method: "PATCH",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify(patch)
+  });
+  return updated?.[0] ? mapClientRow(updated[0]) : null;
+}
+
+async function createScheduledNudgesForInvoice(invoice) {
+  const schedule = [
+    { offsetDays: -3, tone: "friendly" },
+    { offsetDays: 0, tone: "polite" },
+    { offsetDays: 7, tone: "firm" },
+    { offsetDays: 15, tone: "formal" }
+  ];
+  const rowsToCreate = schedule.map(step => ({
+    invoice_id: Number(invoice.id),
+    scheduled_at: addDaysToIsoDate(invoice.dueDate, step.offsetDays),
+    tone: step.tone,
+    channel: "email",
+    status: "pending",
+    message_body: ""
+  }));
+
+  if (!isSupabaseConfigured()) {
+    const created = rowsToCreate.map((r, idx) => ({
+      id: memNudges.length + idx + 1,
+      invoiceId: r.invoice_id,
+      scheduledAt: r.scheduled_at,
+      tone: r.tone,
+      channel: r.channel,
+      status: r.status,
+      messageBody: r.message_body,
+      sentAt: null
+    }));
+    memNudges.push(...created);
+    return created;
+  }
+
+  try {
+    const inserted = await supabaseFetch("nudges", {
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify(rowsToCreate)
+    });
+    return (inserted || []).map(r => ({
+      id: Number(r.id),
+      invoiceId: Number(r.invoice_id),
+      scheduledAt: r.scheduled_at,
+      tone: r.tone,
+      channel: r.channel,
+      status: r.status,
+      messageBody: r.message_body,
+      sentAt: r.sent_at
+    }));
+  } catch (err) {
+    console.warn("Supabase nudges batch insert failed:", err.message);
+    return [];
+  }
+}
+
+async function logInvoiceEvent(invoiceId, type, meta = {}) {
+  const numId = Number(invoiceId);
+  const createdAt = getNow().toISOString();
+  if (!isSupabaseConfigured()) {
+    memInvoiceEvents.unshift({
+      id: memInvoiceEvents.length + 1,
+      invoiceId: numId,
+      type,
+      meta,
+      createdAt
+    });
+    return;
+  }
+  try {
+    await supabaseFetch("invoice_events", {
+      method: "POST",
+      body: JSON.stringify({ invoice_id: numId, type, meta, created_at: createdAt })
+    });
+  } catch (err) {
+    console.warn("Supabase invoice_events insert failed:", err.message);
+  }
+}
+
+async function createNudge({ invoiceId, scheduledAt, tone = "polite", channel = "email", status = "pending", messageBody = "" }) {
+  const numId = Number(invoiceId);
+  if (!isSupabaseConfigured()) {
+    const item = {
+      id: memNudges.length + 1,
+      invoiceId: numId,
+      scheduledAt,
+      tone,
+      channel,
+      status,
+      messageBody,
+      sentAt: null
+    };
+    memNudges.push(item);
+    return item;
+  }
+  const inserted = await supabaseFetch("nudges", {
+    method: "POST",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify({
+      invoice_id: numId,
+      scheduled_at: scheduledAt,
+      tone,
+      channel,
+      status,
+      message_body: messageBody
+    })
+  });
+  const r = inserted?.[0];
+  return r
+    ? {
+        id: Number(r.id),
+        invoiceId: Number(r.invoice_id),
+        scheduledAt: r.scheduled_at,
+        tone: r.tone,
+        channel: r.channel,
+        status: r.status,
+        messageBody: r.message_body,
+        sentAt: r.sent_at
+      }
+    : null;
+}
+
+async function getNudgeById(id) {
+  const numId = Number(id);
+  if (!numId) return null;
+  if (!isSupabaseConfigured()) {
+    return memNudges.find(n => n.id === numId) || null;
+  }
+  const rows = await supabaseFetch(`nudges?id=eq.${numId}&limit=1`);
+  const r = rows?.[0];
+  return r
+    ? {
+        id: Number(r.id),
+        invoiceId: Number(r.invoice_id),
+        scheduledAt: r.scheduled_at,
+        tone: r.tone,
+        channel: r.channel,
+        status: r.status,
+        messageBody: r.message_body,
+        sentAt: r.sent_at
+      }
+    : null;
+}
+
+async function updateNudge(id, patch = {}) {
+  const numId = Number(id);
+  if (!isSupabaseConfigured()) {
+    const nudge = memNudges.find(n => n.id === numId);
+    if (!nudge) return null;
+    if (patch.tone !== undefined) nudge.tone = patch.tone;
+    if (patch.status !== undefined) nudge.status = patch.status;
+    if (patch.channel !== undefined) nudge.channel = patch.channel;
+    if (patch.messageBody !== undefined) nudge.messageBody = patch.messageBody;
+    if (patch.sentAt !== undefined) nudge.sentAt = patch.sentAt;
+    return nudge;
+  }
+  const dbPatch = {};
+  if (patch.tone !== undefined) dbPatch.tone = patch.tone;
+  if (patch.status !== undefined) dbPatch.status = patch.status;
+  if (patch.channel !== undefined) dbPatch.channel = patch.channel;
+  if (patch.messageBody !== undefined) dbPatch.message_body = patch.messageBody;
+  if (patch.sentAt !== undefined) dbPatch.sent_at = patch.sentAt;
+
+  const updated = await supabaseFetch(`nudges?id=eq.${numId}`, {
+    method: "PATCH",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify(dbPatch)
+  });
+  const r = updated?.[0];
+  return r
+    ? {
+        id: Number(r.id),
+        invoiceId: Number(r.invoice_id),
+        scheduledAt: r.scheduled_at,
+        tone: r.tone,
+        channel: r.channel,
+        status: r.status,
+        messageBody: r.message_body,
+        sentAt: r.sent_at
+      }
+    : null;
+}
+
+async function updatePaymentPromiseOutcome(id, outcome) {
+  const numId = Number(id);
+  if (!isSupabaseConfigured()) {
+    const p = memPaymentPromises.find(item => item.id === numId);
+    if (!p) return null;
+    p.outcome = outcome;
+    return p;
+  }
+  const updated = await supabaseFetch(`payment_promises?id=eq.${numId}`, {
+    method: "PATCH",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify({ outcome })
+  });
+  return updated?.[0] || null;
+}
+
+async function listNudges(invoiceId = null) {
+  if (!isSupabaseConfigured()) {
+    return invoiceId ? memNudges.filter(n => n.invoiceId === Number(invoiceId)) : memNudges;
+  }
+  const query = invoiceId
+    ? `nudges?invoice_id=eq.${Number(invoiceId)}&order=scheduled_at.asc`
+    : "nudges?select=*&order=scheduled_at.asc";
+  const rows = await supabaseFetch(query);
+  return (rows || []).map(r => ({
+    id: Number(r.id),
+    invoiceId: Number(r.invoice_id),
+    scheduledAt: r.scheduled_at,
+    tone: r.tone,
+    channel: r.channel,
+    status: r.status,
+    messageBody: r.message_body,
+    sentAt: r.sent_at
+  }));
+}
+
+async function listPaymentPromises(invoiceId = null) {
+  if (!isSupabaseConfigured()) {
+    return invoiceId ? memPaymentPromises.filter(p => p.invoiceId === Number(invoiceId)) : memPaymentPromises;
+  }
+  const query = invoiceId
+    ? `payment_promises?invoice_id=eq.${Number(invoiceId)}&order=id.desc`
+    : "payment_promises?select=*&order=id.desc";
+  const rows = await supabaseFetch(query);
+  return (rows || []).map(r => ({
+    id: Number(r.id),
+    invoiceId: Number(r.invoice_id),
+    promisedDate: r.promised_date,
+    outcome: r.outcome,
+    createdAt: r.created_at
+  }));
+}
+
+async function listInvoiceEvents(invoiceId = null) {
+  if (!isSupabaseConfigured()) {
+    return invoiceId ? memInvoiceEvents.filter(e => e.invoiceId === Number(invoiceId)) : memInvoiceEvents;
+  }
+  const query = invoiceId
+    ? `invoice_events?invoice_id=eq.${Number(invoiceId)}&order=created_at.desc`
+    : "invoice_events?select=*&order=created_at.desc";
+  const rows = await supabaseFetch(query);
+  return (rows || []).map(r => ({
+    id: Number(r.id),
+    invoiceId: Number(r.invoice_id),
+    type: r.type,
+    meta: r.meta || {},
+    createdAt: r.created_at
+  }));
+}
+
+async function getAppSettings() {
+  if (!isSupabaseConfigured()) {
+    setDemoOffsetDays(memAppSettings.demoOffsetDays);
+    return { ...memAppSettings };
+  }
+  try {
+    const rows = await supabaseFetch("app_settings?id=eq.1&limit=1");
+    if (rows && rows[0]) {
+      memAppSettings = {
+        demoOffsetDays: Number(rows[0].demo_offset_days || 0),
+        bankRate: Number(rows[0].bank_rate ?? 6.5),
+        hasUdyam: Boolean(rows[0].has_udyam)
+      };
+      setDemoOffsetDays(memAppSettings.demoOffsetDays);
+    }
+    return { ...memAppSettings };
+  } catch (err) {
+    console.warn("Supabase app_settings read failed:", err.message);
+    setDemoOffsetDays(memAppSettings.demoOffsetDays);
+    return { ...memAppSettings };
+  }
+}
+
+async function updateAppSettings({ demoOffsetDays, bankRate, hasUdyam } = {}) {
+  const current = await getAppSettings();
+  const nextOffset =
+    demoOffsetDays !== undefined && Number.isFinite(Number(demoOffsetDays))
+      ? Math.trunc(Number(demoOffsetDays))
+      : current.demoOffsetDays;
+  const nextBankRate =
+    bankRate !== undefined && Number.isFinite(Number(bankRate)) && Number(bankRate) >= 0
+      ? Number(bankRate)
+      : current.bankRate;
+  const nextHasUdyam = typeof hasUdyam === "boolean" ? hasUdyam : Boolean(current.hasUdyam);
+
+  memAppSettings = { demoOffsetDays: nextOffset, bankRate: nextBankRate, hasUdyam: nextHasUdyam };
+  setDemoOffsetDays(nextOffset);
+
+  if (!isSupabaseConfigured()) return { ...memAppSettings };
+  try {
+    const rows = await supabaseFetch("app_settings?on_conflict=id", {
+      method: "POST",
+      headers: { Prefer: "resolution=merge-duplicates,return=representation" },
+      body: JSON.stringify({
+        id: 1,
+        demo_offset_days: nextOffset,
+        bank_rate: nextBankRate,
+        has_udyam: nextHasUdyam,
+        updated_at: new Date().toISOString()
+      })
+    });
+    if (rows && rows[0]) {
+      memAppSettings = {
+        demoOffsetDays: Number(rows[0].demo_offset_days || 0),
+        bankRate: Number(rows[0].bank_rate ?? 6.5),
+        hasUdyam: Boolean(rows[0].has_udyam)
+      };
+      setDemoOffsetDays(memAppSettings.demoOffsetDays);
+    }
+  } catch (err) {
+    console.warn("Supabase app_settings save failed:", err.message);
+  }
+  return { ...memAppSettings };
 }
 
 async function listInvoices() {
@@ -203,6 +650,114 @@ async function listInvoices() {
     console.warn("Supabase invoices read failed, using memory:", err.message);
     return memInvoices;
   }
+}
+
+async function getInvoiceByPublicToken(token) {
+  const clean = String(token || "").trim();
+  if (!clean) return null;
+  if (!isSupabaseConfigured()) {
+    return memInvoices.find(item => item.publicToken === clean) || null;
+  }
+  try {
+    const rows = await supabaseFetch(`invoices?public_token=eq.${encodeURIComponent(clean)}&limit=1`);
+    return rows?.[0] ? mapInvoiceRow(rows[0]) : null;
+  } catch (err) {
+    console.warn("Supabase public token lookup failed:", err.message);
+    return memInvoices.find(item => item.publicToken === clean) || null;
+  }
+}
+
+async function skipPendingNudgesForInvoice(invoiceId) {
+  const numId = Number(invoiceId);
+  if (!isSupabaseConfigured()) {
+    let count = 0;
+    for (const nudge of memNudges) {
+      if (nudge.invoiceId === numId && nudge.status === "pending") {
+        nudge.status = "skipped";
+        count += 1;
+      }
+    }
+    return count;
+  }
+  try {
+    const updated = await supabaseFetch(`nudges?invoice_id=eq.${numId}&status=eq.pending`, {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({ status: "skipped" })
+    });
+    return Array.isArray(updated) ? updated.length : 0;
+  } catch (err) {
+    console.warn("Supabase skip pending nudges failed:", err.message);
+    return 0;
+  }
+}
+
+async function createPaymentPromise(invoiceId, promisedDate) {
+  const numId = Number(invoiceId);
+  const todayIso = toIsoDate(getNow());
+  const cleanDate = String(promisedDate || "").slice(0, 10);
+  const diffDays = daysBetweenDates(todayIso, new Date(`${cleanDate}T00:00:00.000Z`));
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate) || Number.isNaN(diffDays) || diffDays < 0 || diffDays > 14) {
+    throw new DatabaseError("Promise date must be between today and 14 days ahead.", 400);
+  }
+
+  const existing = await listPaymentPromises(numId);
+  if (existing && existing.length > 0) {
+    throw new DatabaseError("A payment promise has already been recorded for this invoice.", 409);
+  }
+
+  let created = null;
+  if (!isSupabaseConfigured()) {
+    created = {
+      id: memPaymentPromises.length + 1,
+      invoiceId: numId,
+      promisedDate: cleanDate,
+      outcome: "pending",
+      createdAt: getNow().toISOString()
+    };
+    memPaymentPromises.unshift(created);
+  } else {
+    const inserted = await supabaseFetch("payment_promises", {
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({
+        invoice_id: numId,
+        promised_date: cleanDate,
+        outcome: "pending"
+      })
+    });
+    const row = inserted?.[0];
+    created = row
+      ? {
+          id: Number(row.id),
+          invoiceId: Number(row.invoice_id),
+          promisedDate: row.promised_date,
+          outcome: row.outcome,
+          createdAt: row.created_at
+        }
+      : { id: Date.now(), invoiceId: numId, promisedDate: cleanDate, outcome: "pending" };
+  }
+
+  await skipPendingNudgesForInvoice(numId);
+  await logInvoiceEvent(numId, "promise_made", { promisedDate: cleanDate });
+  return created;
+}
+
+async function optOutClientByInvoice(invoice) {
+  if (!invoice) return null;
+  if (invoice.clientId) {
+    await updateClient(invoice.clientId, { optedOut: true });
+    // Also skip pending nudges across all invoices for this client
+    const allInvoices = await listInvoices();
+    const clientInvoices = allInvoices.filter(i => i.clientId === invoice.clientId);
+    for (const inv of clientInvoices) {
+      await skipPendingNudgesForInvoice(inv.id);
+    }
+  } else {
+    await skipPendingNudgesForInvoice(invoice.id);
+  }
+  await logInvoiceEvent(invoice.id, "client_opted_out", { clientId: invoice.clientId || null });
+  return true;
 }
 
 async function getInvoiceById(id) {
@@ -219,17 +774,46 @@ async function getInvoiceById(id) {
   }
 }
 
-async function createInvoice({ client, amount, dueDate }) {
+async function createInvoice({
+  client,
+  clientId = null,
+  invoiceNumber = "",
+  description = "",
+  amount,
+  dueDate,
+  lateFeePercentPerMonth = 2.0,
+  interestMode = "contractual"
+}) {
+  const token = crypto.randomBytes(12).toString("hex");
+  const year = getNow().getUTCFullYear();
+  const mode = interestMode === "msmed" ? "msmed" : "contractual";
+  const feeRate = Number.isFinite(Number(lateFeePercentPerMonth)) ? Number(lateFeePercentPerMonth) : 2.0;
+
   if (!isSupabaseConfigured()) {
+    const nextId = Math.max(100, ...memInvoices.map(i => i.id)) + 1;
     const invoice = {
-      id: Math.max(100, ...memInvoices.map(i => i.id)) + 1,
+      id: nextId,
+      invoiceNumber: invoiceNumber || `PN-${year}-${String(nextId).padStart(3, "0")}`,
       client,
+      clientId,
+      description,
       amount: Number(amount),
       dueDate,
-      status: "Pending"
+      lateFeePercentPerMonth: feeRate,
+      interestMode: mode,
+      status: "Pending",
+      paidAt: null,
+      publicToken: token
     };
     memInvoices.unshift(invoice);
-    return invoice;
+    const nudges = await createScheduledNudgesForInvoice(invoice);
+    await logInvoiceEvent(invoice.id, "created", {
+      invoiceNumber: invoice.invoiceNumber,
+      amount: invoice.amount,
+      dueDate,
+      nudgesScheduled: nudges.length
+    });
+    return { ...invoice, nudges };
   }
 
   try {
@@ -238,46 +822,80 @@ async function createInvoice({ client, amount, dueDate }) {
       headers: { Prefer: "return=representation" },
       body: JSON.stringify({
         client,
+        client_id: clientId,
+        invoice_number: invoiceNumber || `PN-${year}-${String(getNow().getTime()).slice(-4)}`,
+        description,
         amount: Number(amount),
         due_date: dueDate,
-        status: "Pending"
+        late_fee_percent_per_month: feeRate,
+        interest_mode: mode,
+        status: "Pending",
+        public_token: token
       })
     });
-    return inserted?.[0] ? mapInvoiceRow(inserted[0]) : null;
+    const mapped = inserted?.[0] ? mapInvoiceRow(inserted[0]) : null;
+    if (mapped) {
+      const nudges = await createScheduledNudgesForInvoice(mapped);
+      await logInvoiceEvent(mapped.id, "created", {
+        invoiceNumber: mapped.invoiceNumber,
+        amount: mapped.amount,
+        dueDate: mapped.dueDate,
+        nudgesScheduled: nudges.length
+      });
+      return { ...mapped, nudges };
+    }
+    return mapped;
   } catch (err) {
     console.warn("Supabase invoice insert failed, using memory:", err.message);
+    const nextId = Math.max(100, ...memInvoices.map(i => i.id)) + 1;
     const invoice = {
-      id: Math.max(100, ...memInvoices.map(i => i.id)) + 1,
+      id: nextId,
+      invoiceNumber: invoiceNumber || `PN-${year}-${String(nextId).padStart(3, "0")}`,
       client,
+      clientId,
+      description,
       amount: Number(amount),
       dueDate,
-      status: "Pending"
+      lateFeePercentPerMonth: feeRate,
+      interestMode: mode,
+      status: "Pending",
+      paidAt: null,
+      publicToken: token
     };
     memInvoices.unshift(invoice);
-    return invoice;
+    const nudges = await createScheduledNudgesForInvoice(invoice);
+    return { ...invoice, nudges };
   }
 }
 
 async function updateInvoiceStatus(id, status) {
   const numId = Number(id);
+  const paidAt = status === "Paid" ? getNow().toISOString() : null;
   if (!isSupabaseConfigured()) {
     const inv = memInvoices.find(item => item.id === numId);
     if (!inv) return null;
     inv.status = status;
+    inv.paidAt = paidAt;
+    await logInvoiceEvent(numId, status === "Paid" ? "marked_paid" : "status_changed", { status });
     return inv;
   }
   try {
     const updated = await supabaseFetch(`invoices?id=eq.${numId}`, {
       method: "PATCH",
       headers: { Prefer: "return=representation" },
-      body: JSON.stringify({ status })
+      body: JSON.stringify({ status, paid_at: paidAt })
     });
-    return updated?.[0] ? mapInvoiceRow(updated[0]) : null;
+    const mapped = updated?.[0] ? mapInvoiceRow(updated[0]) : null;
+    if (mapped) {
+      await logInvoiceEvent(numId, status === "Paid" ? "marked_paid" : "status_changed", { status });
+    }
+    return mapped;
   } catch (err) {
     console.warn("Supabase invoice update failed:", err.message);
     const inv = memInvoices.find(item => item.id === numId);
     if (!inv) return null;
     inv.status = status;
+    inv.paidAt = paidAt;
     return inv;
   }
 }
@@ -469,6 +1087,187 @@ async function updateUserProfileById(id, nextProfile) {
   }
 }
 
+async function seedRiyaDemoData() {
+  // Reset simulated clock to +0 days, enable Udyam registration, and set Riya's designer profile
+  await updateAppSettings({ demoOffsetDays: 0, bankRate: 6.5, hasUdyam: true });
+  await updateProfile({
+    name: DEFAULT_PROFILE.name,
+    email: DEFAULT_PROFILE.email,
+    education: DEFAULT_PROFILE.education,
+    preferredRole: DEFAULT_PROFILE.preferredRole,
+    skills: DEFAULT_PROFILE.skills,
+    about: DEFAULT_PROFILE.about,
+    upiId: DEFAULT_PROFILE.upiId
+  });
+
+  const now = getNow();
+  const isoOffset = days => toIsoDate(new Date(now.getTime() + days * 24 * 60 * 60 * 1000));
+
+  if (isSupabaseConfigured()) {
+    // Clear PayNudge tables cleanly (invoices cascade to nudges, payment_promises, invoice_events)
+    await supabaseFetch("nudges?id=gt.0", { method: "DELETE" });
+    await supabaseFetch("payment_promises?id=gt.0", { method: "DELETE" });
+    await supabaseFetch("invoice_events?id=gt.0", { method: "DELETE" });
+    await supabaseFetch("invoices?id=gt.0", { method: "DELETE" });
+    await supabaseFetch("clients?id=gt.0", { method: "DELETE" });
+  } else {
+    memNudges.length = 0;
+    memPaymentPromises.length = 0;
+    memInvoiceEvents.length = 0;
+    memInvoices.length = 0;
+    memClients.length = 0;
+  }
+
+  const clientSpecs = [
+    { name: "Karan & Meera Weddings", email: "karan.meera@weddings.in", phone: "+919820112233" },
+    { name: "Aarav Tech Studio", email: "accounts@aaravtech.in", phone: "+919845001122" },
+    { name: "Verma Couture", email: "finance@vermacouture.in", phone: "+919811223344" },
+    { name: "Neha Bridal Studio", email: "neha@bridalstudio.in", phone: "+919876543210" },
+    { name: "PixelCraft Agency", email: "billing@pixelcraft.in", phone: "+919900112244" },
+    { name: "Zest Cafe Co.", email: "hello@zestcafe.in", phone: "+919731004455" }
+  ];
+
+  const createdClients = [];
+  for (const spec of clientSpecs) {
+    createdClients.push(await createClient(spec));
+  }
+  const byName = name => createdClients.find(c => c.name === name);
+
+  // 8 invoices: 5 unpaid totaling exactly ₹85,000 stuck + 3 paid
+  const invoiceSpecs = [
+    {
+      invoiceNumber: "PN-2026-101",
+      client: byName("PixelCraft Agency"),
+      description: "SaaS Rebrand & Design System (Final Milestone)",
+      amount: 25000,
+      dueDate: isoOffset(-55),
+      lateFeePercentPerMonth: 2.5,
+      interestMode: "msmed",
+      status: "Overdue"
+    },
+    {
+      invoiceNumber: "PN-2026-102",
+      client: byName("Neha Bridal Studio"),
+      description: "Bridal Campaign Visuals & Print Kit",
+      amount: 22000,
+      dueDate: isoOffset(-22),
+      lateFeePercentPerMonth: 2.0,
+      interestMode: "contractual",
+      status: "Overdue",
+      brokenPromiseDate: isoOffset(-4)
+    },
+    {
+      invoiceNumber: "PN-2026-103",
+      client: byName("Verma Couture"),
+      description: "Autumn Lookbook Editorial Layout",
+      amount: 18000,
+      dueDate: isoOffset(0),
+      lateFeePercentPerMonth: 2.0,
+      interestMode: "contractual",
+      status: "Pending"
+    },
+    {
+      invoiceNumber: "PN-2026-104",
+      client: byName("PixelCraft Agency"),
+      description: "Landing Page Motion Graphics Pack",
+      amount: 8000,
+      dueDate: isoOffset(-8),
+      lateFeePercentPerMonth: 2.5,
+      interestMode: "contractual",
+      status: "Overdue"
+    },
+    {
+      invoiceNumber: "PN-2026-105",
+      client: byName("Karan & Meera Weddings"),
+      description: "Monogram & Digital Invite Suite",
+      amount: 12000,
+      dueDate: isoOffset(2),
+      lateFeePercentPerMonth: 2.0,
+      interestMode: "contractual",
+      status: "Pending"
+    },
+    {
+      invoiceNumber: "PN-2026-098",
+      client: byName("Aarav Tech Studio"),
+      description: "Dashboard UI Kit & Iconography",
+      amount: 14000,
+      dueDate: isoOffset(5),
+      lateFeePercentPerMonth: 2.0,
+      interestMode: "contractual",
+      status: "Paid"
+    },
+    {
+      invoiceNumber: "PN-2026-099",
+      client: byName("Zest Cafe Co."),
+      description: "Packaging & Seasonal Menu Cards",
+      amount: 9500,
+      dueDate: isoOffset(7),
+      lateFeePercentPerMonth: 2.0,
+      interestMode: "contractual",
+      status: "Paid"
+    },
+    {
+      invoiceNumber: "PN-2026-100",
+      client: byName("Neha Bridal Studio"),
+      description: "Instagram Reels Templates & Brand Guide",
+      amount: 11500,
+      dueDate: isoOffset(-35),
+      lateFeePercentPerMonth: 2.0,
+      interestMode: "contractual",
+      status: "Paid",
+      paidLateDays: 12
+    }
+  ];
+
+  const createdInvoices = [];
+  for (const spec of invoiceSpecs) {
+    const inv = await createInvoice({
+      client: spec.client.name,
+      clientId: spec.client.id,
+      invoiceNumber: spec.invoiceNumber,
+      description: spec.description,
+      amount: spec.amount,
+      dueDate: spec.dueDate,
+      lateFeePercentPerMonth: spec.lateFeePercentPerMonth,
+      interestMode: spec.interestMode
+    });
+    if (spec.status === "Paid") {
+      await updateInvoiceStatus(inv.id, "Paid");
+      inv.status = "Paid";
+    }
+    if (spec.brokenPromiseDate) {
+      if (!isSupabaseConfigured()) {
+        memPaymentPromises.unshift({
+          id: memPaymentPromises.length + 1,
+          invoiceId: inv.id,
+          promisedDate: spec.brokenPromiseDate,
+          outcome: "broken",
+          createdAt: now.toISOString()
+        });
+      } else {
+        await supabaseFetch("payment_promises", {
+          method: "POST",
+          body: JSON.stringify({
+            invoice_id: inv.id,
+            promised_date: spec.brokenPromiseDate,
+            outcome: "broken"
+          })
+        });
+      }
+      await logInvoiceEvent(inv.id, "promise_broken", { promisedDate: spec.brokenPromiseDate });
+    }
+    createdInvoices.push(inv);
+  }
+
+  return {
+    persona: DEFAULT_PROFILE.name,
+    clientsCount: createdClients.length,
+    invoicesCount: createdInvoices.length,
+    totalStuckPrincipal: 85000,
+    hasUdyam: true
+  };
+}
+
 module.exports = {
   DatabaseError,
   isSupabaseConfigured,
@@ -480,9 +1279,29 @@ module.exports = {
   deleteApplication,
   listInvoices,
   getInvoiceById,
+  getInvoiceByPublicToken,
   createInvoice,
   updateInvoiceStatus,
   deleteInvoice,
+  createPaymentPromise,
+  skipPendingNudgesForInvoice,
+  optOutClientByInvoice,
+  listClients,
+  getClientById,
+  createClient,
+  updateClient,
+  validateClientInput,
+  listNudges,
+  getNudgeById,
+  createNudge,
+  updateNudge,
+  listPaymentPromises,
+  updatePaymentPromiseOutcome,
+  listInvoiceEvents,
+  logInvoiceEvent,
+  getAppSettings,
+  updateAppSettings,
+  seedRiyaDemoData,
   getProfile,
   updateProfile,
   findUserByEmail,

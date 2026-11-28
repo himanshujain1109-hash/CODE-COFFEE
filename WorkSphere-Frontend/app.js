@@ -13,19 +13,120 @@ const applications = [
   { id: 3, title: "Business Intelligence Intern", company: "FinEdge", date: "19 Nov 2026", source: "Adzuna", status: "Submitted", logo: "F", tone: "orange" }
 ];
 
-const invoices = [
-  { id: 104, client: "Bright Studio", amount: 8500, dueDate: "2026-11-12", status: "Overdue" },
-  { id: 103, client: "Pixel Works", amount: 10000, dueDate: "2026-11-30", status: "Pending" },
-  { id: 102, client: "Northstar Co.", amount: 12000, dueDate: "2026-11-05", status: "Paid" }
-];
+const invoices = [];
+const clients = [];
+let isInvoicesLoading = false;
+let bankRate = 6.5;
+let hasUdyam = false;
+
+function reliabilityBadgeHtml(client) {
+  if (!client || client.reliabilityScore === undefined) return "";
+  const badge = client.reliabilityBadge || "Reliable";
+  const color = client.reliabilityColor || (badge === "Risky" ? "red" : badge === "Watch" ? "yellow" : "green");
+  const styleMap = {
+    green: "background:#e7f9ef;color:#11844c;border:1px solid #bdebd3",
+    yellow: "background:#fef9c3;color:#a16207;border:1px solid #fde047",
+    red: "background:#fef2f2;color:#b91c1c;border:1px solid #fecaca"
+  };
+  return `<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;${styleMap[color] || styleMap.green}">${escapeHtml(badge)} (${client.reliabilityScore})</span>`;
+}
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+let demoOffsetDays = 0;
+
+function getNow() {
+  return new Date(Date.now() + demoOffsetDays * MS_PER_DAY);
+}
+
+function getIsoDateFromNow(date = getNow()) {
+  const y = date.getUTCFullYear();
+  const m = String(date.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(date.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function computeClientInvoiceMetrics(inv) {
+  const amount = Number(inv.amount) || 0;
+  const isPaid = String(inv.status).toLowerCase() === "paid";
+  let daysOverdue = 0;
+  if (!isPaid && inv.dueDate) {
+    const dueMs = new Date(`${String(inv.dueDate).slice(0, 10)}T00:00:00.000Z`).getTime();
+    const nowMs = new Date(`${getIsoDateFromNow(getNow())}T00:00:00.000Z`).getTime();
+    if (!Number.isNaN(dueMs) && nowMs > dueMs) {
+      daysOverdue = Math.floor((nowMs - dueMs) / MS_PER_DAY);
+    }
+  }
+  const status = isPaid ? "Paid" : daysOverdue > 0 ? "Overdue" : "Pending";
+  const isMsmed = inv.interestMode === "msmed";
+  const ratePerMonth = isMsmed
+    ? (3 * (Number(bankRate) || 6.5)) / 12
+    : Number.isFinite(Number(inv.lateFeePercentPerMonth))
+    ? Number(inv.lateFeePercentPerMonth)
+    : 2.0;
+  let lateFee = 0;
+  if (!isPaid && daysOverdue > 0) {
+    if (isMsmed) {
+      if (daysOverdue > 45) {
+        const monthlyRate = (3 * (Number(bankRate) || 6.5)) / 100 / 12;
+        lateFee = Math.round(amount * (Math.pow(1 + monthlyRate, daysOverdue / 30) - 1));
+      }
+    } else {
+      lateFee = Math.round(amount * ((ratePerMonth / 100) / 30) * daysOverdue);
+    }
+  }
+  return { status, daysOverdue, ratePerMonth, lateFee };
+}
+
+function animateRupeeCounter(el, targetValue) {
+  if (!el) return;
+  const target = Math.max(0, Math.round(Number(targetValue) || 0));
+  const prev = Number(el.dataset.numVal);
+  if (Number.isNaN(prev) || typeof requestAnimationFrame !== "function") {
+    el.dataset.numVal = String(target);
+    el.textContent = `₹${target.toLocaleString("en-IN")}`;
+    return;
+  }
+  if (prev === target) {
+    el.textContent = `₹${target.toLocaleString("en-IN")}`;
+    return;
+  }
+  const getPerf = () => (typeof performance !== "undefined" && performance.now ? performance.now() : Date.now());
+  const start = getPerf();
+  const duration = 420;
+  el.dataset.numVal = String(target);
+  const step = () => {
+    const elapsed = Math.min(1, (getPerf() - start) / duration);
+    const eased = 1 - Math.pow(1 - elapsed, 3);
+    const val = Math.round(prev + (target - prev) * eased);
+    el.textContent = `₹${val.toLocaleString("en-IN")}`;
+    if (elapsed < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+function formatSimulatedDate(date = getNow()) {
+  return date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+}
+
+function renderSimulatedDateBanner() {
+  const dateEl = $("#simulatedDateText");
+  const badgeEl = $("#demoOffsetBadge");
+  const toggleEl = $("#demoModeToggle");
+  if (dateEl) dateEl.textContent = formatSimulatedDate(getNow());
+  if (badgeEl) {
+    badgeEl.textContent = demoOffsetDays > 0 ? `(Demo +${demoOffsetDays}d active)` : "(Live clock · +0d)";
+  }
+  if (toggleEl) toggleEl.checked = demoOffsetDays > 0;
+}
 
 let profile = {
-  name: "Alex Kumar",
-  email: "alex@example.com",
-  education: "B.Tech Computer Science",
-  preferredRole: "Data Analyst / Python Developer",
-  skills: ["Python", "SQL", "Data Analysis", "Excel", "React", "Power BI"],
-  about: "Curious B.Tech student interested in building useful products and solving problems with data and technology."
+  name: "Riya Sharma",
+  email: "riya@paynudge.in",
+  education: "B.Des Communication Design",
+  preferredRole: "Freelance Brand & UI/UX Designer",
+  skills: ["Brand Identity", "Figma", "UI/UX", "Packaging", "Motion Graphics", "Webflow"],
+  about: "Independent freelance brand & UI/UX designer in Bengaluru using PayNudge to recover overdue client invoices without awkward follow-ups.",
+  upiId: "riya.designs@upi"
 };
 
 const $ = s => document.querySelector(s);
@@ -205,37 +306,106 @@ function renderApplications() {
   refreshIcons();
 }
 
+function renderClientFilterOptions() {
+  const select = $("#invoiceClientFilter");
+  if (!select) return;
+  const currentVal = select.value || "all";
+  const names = new Set();
+  clients.forEach(c => {
+    if (c.name) names.add(c.name);
+  });
+  invoices.forEach(i => {
+    if (i.client) names.add(i.client);
+  });
+  select.innerHTML =
+    `<option value="all">All clients</option>` +
+    [...names]
+      .sort((a, b) => a.localeCompare(b))
+      .map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`)
+      .join("");
+  if ([...names].includes(currentVal)) select.value = currentVal;
+}
+
 function renderInvoices() {
-  $("#invoiceRows").innerHTML = invoices.length
-    ? invoices
-        .map(inv => {
-          const cls = inv.status === "Overdue" ? "overdue" : inv.status === "Paid" ? "paid" : "pending";
-          const actionHtml =
-            inv.status === "Paid"
-              ? `<div class="action-group"><span class="subtle">Completed</span><button class="table-action danger" data-del-inv="${inv.id}">Delete</button></div>`
-              : `<div class="action-group"><button class="table-action nudge-btn" data-nudge="${inv.id}">Draft nudge</button><button class="table-action success" data-paid-inv="${inv.id}">Mark paid</button><button class="table-action danger" data-del-inv="${inv.id}">Delete</button></div>`;
-          return `<tr><td><strong>#WS-${inv.id}</strong></td><td>${escapeHtml(inv.client)}</td><td>₹${Number(inv.amount).toLocaleString("en-IN")}</td><td>${escapeHtml(formatDateDisplay(inv.dueDate))}</td><td><span class="status ${cls}">${escapeHtml(inv.status)}</span></td><td>${actionHtml}</td></tr>`;
-        })
-        .join("")
-    : `<tr><td colspan="6" style="text-align:center;padding:28px">No invoices yet. Click "Create invoice" to add one.</td></tr>`;
+  const statusFilter = $("#invoiceStatusFilter")?.value || "all";
+  const clientFilter = $("#invoiceClientFilter")?.value || "all";
 
-  const recoverableList = invoices.filter(i => i.status !== "Paid");
-  const paidList = invoices.filter(i => i.status === "Paid");
-  const overdueList = invoices.filter(i => i.status === "Overdue");
+  const computed = invoices.map(inv => ({
+    ...inv,
+    ...computeClientInvoiceMetrics(inv)
+  }));
 
-  const recoverableSum = recoverableList.reduce((acc, i) => acc + Number(i.amount), 0);
+  const filtered = computed.filter(inv => {
+    const okStatus = statusFilter === "all" || inv.status === statusFilter;
+    const okClient = clientFilter === "all" || inv.client === clientFilter;
+    return okStatus && okClient;
+  });
+
+  if (isInvoicesLoading) {
+    $("#invoiceRows").innerHTML = `<tr><td colspan="7" style="text-align:center;padding:28px" class="subtle">Loading invoices…</td></tr>`;
+  } else if (!filtered.length) {
+    const msg = invoices.length
+      ? "No invoices match the selected filters."
+      : 'No invoices yet. Click "Create invoice" to create your first invoice.';
+    $("#invoiceRows").innerHTML = `<tr><td colspan="7" style="text-align:center;padding:28px">${msg}</td></tr>`;
+  } else {
+    $("#invoiceRows").innerHTML = filtered
+      .map(inv => {
+        const cls =
+          inv.status === "Overdue"
+            ? "overdue"
+            : inv.status === "Paid"
+            ? "paid"
+            : inv.status === "Awaiting Confirmation"
+            ? "review"
+            : "pending";
+        const invCode = inv.invoiceNumber || `#WS-${inv.id}`;
+        const lateFeeHtml =
+          inv.lateFee > 0
+            ? `<strong style="color:#d97706">+₹${inv.lateFee.toLocaleString("en-IN")}</strong><div class="subtle">${inv.daysOverdue}d · ${inv.ratePerMonth.toFixed(1)}%/mo</div>`
+            : `<span class="subtle">₹0</span>`;
+        const descHtml = inv.description ? `<div class="subtle">${escapeHtml(inv.description)}</div>` : "";
+        const payLinkBtn = inv.publicToken
+          ? `<a class="table-action" href="/pay/${encodeURIComponent(inv.publicToken)}" target="_blank" rel="noopener">Pay link</a>`
+          : "";
+        const nudgesBtn = `<button class="table-action" data-nudges="${inv.id}">Nudges</button>`;
+        const detailsBtn = `<button class="table-action" data-details-inv="${inv.id}">Details</button>`;
+        const actionHtml =
+          inv.status === "Paid"
+            ? `<div class="action-group"><span class="subtle">Completed</span>${detailsBtn}${nudgesBtn}${payLinkBtn}<button class="table-action danger" data-del-inv="${inv.id}">Delete</button></div>`
+            : inv.status === "Awaiting Confirmation"
+            ? `<div class="action-group">${detailsBtn}${nudgesBtn}${payLinkBtn}<button class="table-action success" data-paid-inv="${inv.id}">Confirm paid</button><button class="table-action danger" data-del-inv="${inv.id}">Delete</button></div>`
+            : `<div class="action-group">${detailsBtn}${nudgesBtn}${payLinkBtn}<button class="table-action nudge-btn" data-nudge="${inv.id}">Draft nudge</button><button class="table-action success" data-paid-inv="${inv.id}">Mark paid</button><button class="table-action danger" data-del-inv="${inv.id}">Delete</button></div>`;
+        return `<tr><td><strong>${escapeHtml(invCode)}</strong></td><td><strong>${escapeHtml(inv.client)}</strong>${descHtml}</td><td>₹${Number(inv.amount).toLocaleString("en-IN")}</td><td>${lateFeeHtml}</td><td>${escapeHtml(formatDateDisplay(inv.dueDate))}</td><td><span class="status ${cls}">${escapeHtml(inv.status)}</span></td><td>${actionHtml}</td></tr>`;
+      })
+      .join("");
+  }
+
+  const metaEl = $("#invoiceCountMeta");
+  if (metaEl) {
+    metaEl.textContent = `${filtered.length} of ${computed.length} invoices · computed with getNow()`;
+  }
+
+  const recoverableList = computed.filter(i => i.status !== "Paid");
+  const paidList = computed.filter(i => i.status === "Paid");
+  const overdueList = computed.filter(i => i.status === "Overdue");
+  const pendingOnlyList = recoverableList.filter(i => i.status !== "Overdue");
+
+  const lateFeeSum = overdueList.reduce((acc, i) => acc + Number(i.lateFee || 0), 0);
+  const recoverableSum = recoverableList.reduce((acc, i) => acc + Number(i.amount), 0) + lateFeeSum;
   const paidSum = paidList.reduce((acc, i) => acc + Number(i.amount), 0);
   const overdueSum = overdueList.reduce((acc, i) => acc + Number(i.amount), 0);
+  const pendingOnlySum = pendingOnlyList.reduce((acc, i) => acc + Number(i.amount), 0);
 
-  $("#payRecoverableAmount").textContent = `₹${recoverableSum.toLocaleString("en-IN")}`;
-  $("#payRecoverableFoot").textContent = `Across ${recoverableList.length} pending ${recoverableList.length === 1 ? "invoice" : "invoices"}`;
-  $("#payPaidAmount").textContent = `₹${paidSum.toLocaleString("en-IN")}`;
+  animateRupeeCounter($("#payRecoverableAmount"), recoverableSum);
+  $("#payRecoverableFoot").textContent = `Across ${recoverableList.length} unpaid ${recoverableList.length === 1 ? "invoice" : "invoices"}${lateFeeSum > 0 ? ` (incl. ₹${lateFeeSum.toLocaleString("en-IN")} late fee)` : ""}`;
+  animateRupeeCounter($("#payPaidAmount"), paidSum);
   $("#payPaidFoot").textContent = `${paidList.length} ${paidList.length === 1 ? "invoice" : "invoices"} paid`;
-  $("#payOverdueAmount").textContent = `₹${overdueSum.toLocaleString("en-IN")}`;
-  $("#payOverdueFoot").innerHTML = `<span class="warning-text">${overdueList.length} ${overdueList.length === 1 ? "invoice" : "invoices"}</span> needs follow-up`;
+  animateRupeeCounter($("#payOverdueAmount"), overdueSum);
+  $("#payOverdueFoot").innerHTML = `<span class="warning-text">${overdueList.length} ${overdueList.length === 1 ? "invoice" : "invoices"}</span>${lateFeeSum > 0 ? ` · +₹${lateFeeSum.toLocaleString("en-IN")} late fee` : " need follow-up"}`;
 
-  $("#overviewPendingAmount").textContent = `₹${recoverableSum.toLocaleString("en-IN")}`;
-  $("#overviewPendingFoot").innerHTML = `<span class="warning-text">${recoverableList.length} ${recoverableList.length === 1 ? "invoice" : "invoices"}</span> awaiting payment`;
+  animateRupeeCounter($("#overviewPendingAmount"), recoverableSum);
+  $("#overviewPendingFoot").innerHTML = `Pending: ₹${pendingOnlySum.toLocaleString("en-IN")} · Overdue: <span class="warning-text">₹${overdueSum.toLocaleString("en-IN")}</span>`;
 }
 
 function renderProfile() {
@@ -957,6 +1127,181 @@ document.addEventListener("click", async e => {
     showToast("Invoice deleted");
   }
 
+  const detailsBtn = e.target.closest("[data-details-inv]");
+  if (detailsBtn) {
+    const inv = invoices.find(x => x.id === +detailsBtn.dataset.detailsInv);
+    if (!inv) return;
+    let detail = inv;
+    if (document.documentElement.dataset.backend === "connected") {
+      try {
+        detail = await apiRequest(`/api/invoices/${inv.id}/details`);
+      } catch (err) {
+        console.warn("Failed to load invoice details", err);
+      }
+    }
+    const contractual = detail.contractualLateFee ?? computeClientInvoiceMetrics(inv).lateFee;
+    const msmed = detail.msmedInterest ?? 0;
+    const daysOv = detail.daysOverdue ?? 0;
+    const eventMetaMap = {
+      created: { icon: "file-plus", label: "Invoice created" },
+      nudge_sent: { icon: "bell", label: "Nudge sent" },
+      nudge_failed: { icon: "alert-circle", label: "Nudge delivery failed" },
+      viewed: { icon: "eye", label: "Payment page viewed" },
+      promise_made: { icon: "calendar-check", label: "Payment promise recorded" },
+      promise_broken: { icon: "calendar-x", label: "Promised date missed" },
+      client_marked_paid: { icon: "clock", label: "Client reported payment" },
+      marked_paid: { icon: "check-circle-2", label: "Payment confirmed" },
+      legal_notice_downloaded: { icon: "file-text", label: "Legal notice PDF generated" },
+      client_opted_out: { icon: "ban", label: "Client opted out of reminders" }
+    };
+    const eventsHtml = Array.isArray(detail.events) && detail.events.length
+      ? `<div style="margin-top:12px"><strong style="font-size:11px">Activity Timeline</strong><div class="vertical-timeline">
+          ${detail.events
+            .slice(0, 12)
+            .map(ev => {
+              const info = eventMetaMap[ev.type] || { icon: "activity", label: ev.type.replace(/_/g, " ") };
+              const ts = ev.createdAt ? String(ev.createdAt).slice(0, 16).replace("T", " ") : "";
+              return `<div class="timeline-step">
+                <span class="timeline-dot">${icon(info.icon)}</span>
+                <div class="timeline-content">
+                  <strong>${escapeHtml(info.label)}</strong>
+                  <div class="subtle">${escapeHtml(ts)}</div>
+                </div>
+              </div>`;
+            })
+            .join("")}
+        </div></div>`
+      : "";
+    const legalNoticeBtn =
+      daysOv >= 15 && detail.status !== "Paid"
+        ? `<div style="margin-top:12px"><a class="primary-btn" style="text-decoration:none;display:inline-flex;align-items:center;gap:6px" href="/api/invoices/${inv.id}/legal-notice.pdf" target="_blank" rel="noopener">${icon("file-down")} Download 15-Day Legal Notice PDF</a></div>`
+        : `<p class="subtle" style="margin-top:10px">Legal notice PDF unlocks at 15+ days overdue (currently ${daysOv}d).</p>`;
+
+    openModal(
+      `Invoice ${detail.invoiceNumber || "#WS-" + inv.id}`,
+      `${detail.client} · Due ${detail.dueDate} (${daysOv} days overdue)`,
+      `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
+        <div style="border:1px solid var(--line);border-radius:10px;padding:10px;background:#fafafe">
+          <div class="subtle">Contractual (${detail.effectiveRatePerMonth || detail.lateFeePercentPerMonth || 2}%/mo)</div>
+          <strong style="font-size:16px">₹${Number(contractual).toLocaleString("en-IN")}</strong>
+          <div class="subtle">Total: ₹${(Number(detail.amount) + Number(contractual)).toLocaleString("en-IN")}</div>
+        </div>
+        <div style="border:1px solid var(--line);border-radius:10px;padding:10px;background:#fafafe">
+          <div class="subtle">MSMED Act (3× ${detail.bankRate || bankRate}% RBI)</div>
+          <strong style="font-size:16px">₹${Number(msmed).toLocaleString("en-IN")}</strong>
+          <div class="subtle">${daysOv > 45 ? `Total: ₹${(Number(detail.amount) + Number(msmed)).toLocaleString("en-IN")}` : "Applies after 45 days"}</div>
+        </div>
+      </div>
+      <div class="subtle">Udyam Registration: <strong>${detail.hasUdyam || hasUdyam ? "Enabled (MSMED active)" : "Not enabled"}</strong></div>
+      ${legalNoticeBtn}
+      ${eventsHtml}`,
+      async () => true
+    );
+    refreshIcons();
+    return;
+  }
+
+  const viewNudges = e.target.closest("[data-nudges]");
+  if (viewNudges) {
+    const inv = invoices.find(x => x.id === +viewNudges.dataset.nudges);
+    if (!inv) return;
+    let nudgesList = [];
+    if (document.documentElement.dataset.backend === "connected") {
+      try {
+        nudgesList = await apiRequest(`/api/invoices/${inv.id}/nudges`);
+      } catch (err) {
+        console.warn("Failed to load nudges", err);
+      }
+    }
+    const itemsHtml = nudgesList.length
+      ? `<div style="max-height:360px;overflow:auto;display:flex;flex-direction:column;gap:10px">
+          ${nudgesList
+            .map(n => {
+              const label = n.deliveryLabel || n.status;
+              const pillCls =
+                n.status === "sent"
+                  ? "paid"
+                  : n.status === "failed"
+                  ? "overdue"
+                  : n.status === "skipped"
+                  ? "review"
+                  : "pending";
+              const schedDate = n.scheduledAt ? formatDateDisplay(String(n.scheduledAt).slice(0, 10)) : "—";
+              const toneVal = ["polite", "neutral", "firm"].includes(n.tone) ? n.tone : "polite";
+              return `<div style="border:1px solid var(--line);border-radius:10px;padding:10px;background:#fff">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+                  <strong style="text-transform:capitalize">${escapeHtml(String(n.tone).replace("_", " "))}</strong>
+                  <div style="display:flex;align-items:center;gap:6px">
+                    <select data-nudge-tone="${n.id}" aria-label="Tone selector" style="border:1px solid var(--line);border-radius:6px;padding:3px 7px;font-size:10px">
+                      <option value="polite" ${toneVal === "polite" ? "selected" : ""}>Polite</option>
+                      <option value="neutral" ${toneVal === "neutral" ? "selected" : ""}>Neutral</option>
+                      <option value="firm" ${toneVal === "firm" ? "selected" : ""}>Firm</option>
+                    </select>
+                    <span class="status ${pillCls}">${escapeHtml(label)}</span>
+                  </div>
+                </div>
+                <div class="subtle" style="margin-bottom:6px">Scheduled: ${escapeHtml(schedDate)}${n.sentAt ? ` · Sent: ${escapeHtml(String(n.sentAt).slice(0, 10))}` : ""}</div>
+                <textarea data-nudge-body="${n.id}" class="resume-textarea" rows="4" style="margin-top:0;background:#f4fbf4;border-color:#bdebc1">${escapeHtml(n.messageBody || "")}</textarea>
+                <div class="action-group" style="margin-top:8px">
+                  <button type="button" class="table-action success" data-save-nudge="${n.id}">Save</button>
+                  <a class="view-link-btn" data-nudge-wa="${n.id}" href="${escapeHtml(n.waUrl || "#")}" target="_blank" rel="noopener">Open in WhatsApp ${icon("external-link")}</a>
+                </div>
+              </div>`;
+            })
+            .join("")}
+        </div>`
+      : `<p class="subtle">No nudges found for this invoice yet.</p>`;
+
+    openModal(
+      `Nudges · ${inv.invoiceNumber || "#WS-" + inv.id}`,
+      `Rewrite tone (Polite / Neutral / Firm), edit message, save, or open in WhatsApp.`,
+      itemsHtml,
+      async () => true
+    );
+    const modalBodyEl = $("#modalBody");
+    modalBodyEl?.addEventListener("change", async ev => {
+      const sel = ev.target.closest("[data-nudge-tone]");
+      if (!sel) return;
+      const nId = sel.dataset.nudgeTone;
+      const bodyEl = modalBodyEl.querySelector(`[data-nudge-body="${nId}"]`);
+      const waEl = modalBodyEl.querySelector(`[data-nudge-wa="${nId}"]`);
+      try {
+        const res = await apiRequest(`/api/nudges/${nId}/rewrite`, {
+          method: "POST",
+          body: JSON.stringify({ tone: sel.value })
+        });
+        if (bodyEl && res?.messageBody) bodyEl.value = res.messageBody;
+        if (waEl && res?.waUrl) waEl.href = res.waUrl;
+        showToast(`Preview rewritten (${sel.value}) via ${res?.provider || "Template"}`);
+      } catch (err) {
+        showToast(err?.message || "Could not rewrite nudge");
+      }
+    });
+    modalBodyEl?.addEventListener("click", async ev => {
+      const saveBtn = ev.target.closest("[data-save-nudge]");
+      if (!saveBtn) return;
+      const nId = saveBtn.dataset.saveNudge;
+      const sel = modalBodyEl.querySelector(`[data-nudge-tone="${nId}"]`);
+      const bodyEl = modalBodyEl.querySelector(`[data-nudge-body="${nId}"]`);
+      const waEl = modalBodyEl.querySelector(`[data-nudge-wa="${nId}"]`);
+      saveBtn.disabled = true;
+      try {
+        const res = await apiRequest(`/api/nudges/${nId}`, {
+          method: "PATCH",
+          body: JSON.stringify({ tone: sel?.value || "polite", messageBody: bodyEl?.value || "" })
+        });
+        if (waEl && res?.waUrl) waEl.href = res.waUrl;
+        showToast("Nudge message saved");
+      } catch (err) {
+        showToast(err?.message || "Could not save nudge");
+      } finally {
+        saveBtn.disabled = false;
+      }
+    });
+    refreshIcons();
+    return;
+  }
+
   const nudge = e.target.closest("[data-nudge]");
   if (nudge) {
     const inv = invoices.find(x => x.id === +nudge.dataset.nudge);
@@ -1273,43 +1618,258 @@ $("#modalBackdrop").addEventListener("click", e => {
   if (e.target.id === "modalBackdrop") closeModal();
 });
 
-$("#newInvoice").addEventListener("click", () =>
-  openModal(
-    "Create a new invoice",
-    "Add invoice details to your PayNudge workspace.",
-    `<label class="modal-field">Client name<input id="invClient" placeholder="e.g. Bright Studio"></label><label class="modal-field">Invoice amount (₹)<input id="invAmount" type="number" min="1" placeholder="e.g. 12000"></label><label class="modal-field">Due date<input id="invDue" type="date"></label>`,
-    async () => {
-      const c = $("#invClient").value.trim();
-      const a = Number($("#invAmount").value);
-      const d = $("#invDue").value;
-      if (!c || !Number.isFinite(a) || a <= 0 || !d) {
-        showToast("Please fill all invoice details");
+$("#invoiceStatusFilter")?.addEventListener("change", renderInvoices);
+$("#invoiceClientFilter")?.addEventListener("change", renderInvoices);
+
+$("#runNudgesBtn")?.addEventListener("click", async () => {
+  const btn = $("#runNudgesBtn");
+  if (document.documentElement.dataset.backend !== "connected") {
+    showToast("Server unavailable — connect backend to run nudges");
+    return;
+  }
+  if (btn) btn.disabled = true;
+  try {
+    const res = await apiRequest("/api/nudges/run", { method: "POST" });
+    const refreshed = await apiRequest("/api/invoices");
+    if (Array.isArray(refreshed)) {
+      invoices.splice(0, invoices.length, ...refreshed);
+      renderInvoices();
+    }
+    showToast(
+      `Nudges run: ${res.sent || 0} email, ${res.simulated || 0} sent (simulated), ${res.skipped || 0} skipped`
+    );
+  } catch (err) {
+    showToast(err?.message || "Failed to run nudges");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+});
+
+$("#manageClientsBtn")?.addEventListener("click", () => {
+  const renderClientsListHtml = () => {
+    if (!clients.length) return `<p class="subtle" style="margin:6px 0 12px">No clients saved yet. Add your first client below.</p>`;
+    return `<div style="max-height:170px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-bottom:12px">
+      ${clients
+        .map(
+          c => `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line);gap:8px">
+            <div><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><strong>${escapeHtml(c.name)}</strong>${reliabilityBadgeHtml(c)}</div><div class="subtle">${escapeHtml(c.email || "No email")} · ${escapeHtml(c.phone || "No phone")}</div></div>
+            <button type="button" class="table-action" data-edit-client="${c.id}">Edit</button>
+          </div>`
+        )
+        .join("")}
+    </div>`;
+  };
+
+  let editingClientId = null;
+  const openClientsModalBody = () => {
+    const html = `
+      <div id="clientsListBox">${renderClientsListHtml()}</div>
+      <div style="font-size:11px;font-weight:700;margin-bottom:6px" id="clientFormHeading">Add new client</div>
+      <label class="modal-field">Client name<input id="cliName" placeholder="e.g. Studio Aarav"></label>
+      <label class="modal-field">Email address<input id="cliEmail" type="email" placeholder="accounts@studioaarav.in"></label>
+      <label class="modal-field">Indian mobile (+91)<input id="cliPhone" placeholder="+91 9876543210"></label>
+      <div class="auth-alert" id="cliError" role="alert" hidden></div>`;
+    openModal("PayNudge Clients", "Add, view, or edit freelance client contacts.", html, async () => {
+      const name = ($("#cliName")?.value || "").trim();
+      const email = ($("#cliEmail")?.value || "").trim();
+      const phone = ($("#cliPhone")?.value || "").trim();
+      const errEl = $("#cliError");
+      if (errEl) errEl.hidden = true;
+      const showCliErr = msg => {
+        if (errEl) {
+          errEl.textContent = msg;
+          errEl.hidden = false;
+        }
+      };
+      if (name.length < 2) {
+        showCliErr("Client name must be at least 2 characters.");
         return false;
       }
-      const nextId = Math.max(100, ...invoices.map(i => i.id)) + 1;
-      const newInv = { id: nextId, client: c, amount: a, dueDate: d, status: "Pending" };
-      invoices.unshift(newInv);
-      renderInvoices();
+      if (document.documentElement.dataset.backend === "connected") {
+        try {
+          if (editingClientId) {
+            const updated = await apiRequest(`/api/clients/${editingClientId}`, {
+              method: "PATCH",
+              body: JSON.stringify({ name, email, phone })
+            });
+            const idx = clients.findIndex(c => c.id === editingClientId);
+            if (idx !== -1 && updated) clients[idx] = updated;
+            showToast("Client updated");
+          } else {
+            const created = await apiRequest("/api/clients", {
+              method: "POST",
+              body: JSON.stringify({ name, email, phone })
+            });
+            if (created) clients.unshift(created);
+            showToast("Client added");
+          }
+          renderClientFilterOptions();
+          return true;
+        } catch (err) {
+          const firstFieldErr = Object.values(err.fieldErrors || {})[0];
+          showCliErr(firstFieldErr || err.message || "Could not save client.");
+          return false;
+        }
+      }
+      clients.unshift({ id: Date.now(), name, email, phone });
+      renderClientFilterOptions();
+      showToast("Client saved locally");
+      return true;
+    });
+
+    $("#clientsListBox")?.addEventListener("click", e => {
+      const btn = e.target.closest("[data-edit-client]");
+      if (!btn) return;
+      const cli = clients.find(c => c.id === +btn.dataset.editClient);
+      if (!cli) return;
+      editingClientId = cli.id;
+      if ($("#clientFormHeading")) $("#clientFormHeading").textContent = `Editing: ${cli.name}`;
+      if ($("#cliName")) $("#cliName").value = cli.name || "";
+      if ($("#cliEmail")) $("#cliEmail").value = cli.email || "";
+      if ($("#cliPhone")) $("#cliPhone").value = cli.phone || "";
+    });
+  };
+  openClientsModalBody();
+});
+
+$("#newInvoice").addEventListener("click", () => {
+  const defaultDue = getIsoDateFromNow(new Date(getNow().getTime() + 7 * MS_PER_DAY));
+  const clientOptions =
+    clients
+      .map(c => `<option value="${c.id}">${escapeHtml(c.name)}${c.phone ? ` (${escapeHtml(c.phone)})` : ""}</option>`)
+      .join("") + `<option value="__new__">+ Create new client inline</option>`;
+  const showInlineByDefault = clients.length === 0;
+
+  openModal(
+    "Create invoice",
+    "Auto-schedules 4 smart follow-up nudges (due-3, due day, +7d, +15d).",
+    `<label class="modal-field">Client<select id="invClientSelect">${clientOptions}</select></label>
+     <div id="invClientReliabilityBox" class="subtle" style="margin:-4px 0 8px"></div>
+     <div id="invInlineClientBox" ${showInlineByDefault ? "" : "hidden"}>
+       <label class="modal-field">New client name<input id="invNewClientName" placeholder="e.g. Kapoor Wedding Films"></label>
+       <label class="modal-field">Client email<input id="invNewClientEmail" type="email" placeholder="client@example.com"></label>
+       <label class="modal-field">Indian mobile (+91)<input id="invNewClientPhone" placeholder="+91 9876543210"></label>
+     </div>
+     <label class="modal-field">Project description<input id="invDesc" placeholder="e.g. Wedding Photography Package · Final 50%"></label>
+     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+       <label class="modal-field">Amount (₹ INR)<input id="invAmount" type="number" min="1" placeholder="e.g. 25000"></label>
+       <label class="modal-field">Due date<input id="invDue" type="date" value="${defaultDue}"></label>
+     </div>
+     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+       <label class="modal-field">Late fee % / month<input id="invRate" type="number" min="0" step="0.5" value="2.0"></label>
+       <label class="modal-field">Interest mode<select id="invMode"><option value="contractual">Contractual (%/mo)</option><option value="msmed">MSMED Act (3× Bank Rate)</option></select></label>
+     </div>
+     <div class="auth-alert" id="invFormError" role="alert" hidden></div>`,
+    async () => {
+      const selVal = $("#invClientSelect")?.value;
+      const isInline = selVal === "__new__" || clients.length === 0;
+      const amount = Number($("#invAmount")?.value);
+      const dueDate = $("#invDue")?.value;
+      const description = ($("#invDesc")?.value || "").trim();
+      const lateFeePercentPerMonth = Number($("#invRate")?.value ?? 2);
+      const interestMode = $("#invMode")?.value || "contractual";
+      const errEl = $("#invFormError");
+      if (errEl) errEl.hidden = true;
+      const showInvErr = msg => {
+        if (errEl) {
+          errEl.textContent = msg;
+          errEl.hidden = false;
+        }
+      };
+
+      const payload = {
+        amount,
+        dueDate,
+        description,
+        lateFeePercentPerMonth,
+        interestMode
+      };
+      if (isInline) {
+        const name = ($("#invNewClientName")?.value || "").trim();
+        const email = ($("#invNewClientEmail")?.value || "").trim();
+        const phone = ($("#invNewClientPhone")?.value || "").trim();
+        if (name.length < 2) {
+          showInvErr("Please enter a valid client name (min 2 characters).");
+          return false;
+        }
+        payload.newClient = { name, email, phone };
+      } else {
+        payload.clientId = Number(selVal);
+      }
+
+      if (!Number.isFinite(amount) || amount <= 0 || !dueDate) {
+        showInvErr("Please enter a valid positive INR amount and due date.");
+        return false;
+      }
 
       if (document.documentElement.dataset.backend === "connected") {
         try {
           const savedInv = await apiRequest("/api/invoices", {
             method: "POST",
-            body: JSON.stringify({ client: c, amount: a, dueDate: d })
+            body: JSON.stringify(payload)
           });
-          if (savedInv && savedInv.id) {
-            newInv.id = savedInv.id;
+          if (savedInv) {
+            invoices.unshift(savedInv);
+            if (isInline && savedInv.clientId) {
+              clients.unshift({
+                id: savedInv.clientId,
+                name: savedInv.client,
+                email: payload.newClient?.email || "",
+                phone: payload.newClient?.phone || ""
+              });
+            }
+            renderClientFilterOptions();
             renderInvoices();
+            showToast(`Invoice ${savedInv.invoiceNumber || "#WS-" + savedInv.id} created (4 nudges scheduled)`);
+            return true;
           }
         } catch (err) {
-          console.warn("Backend invoice save failed", err);
+          const firstFieldErr = Object.values(err.fieldErrors || {})[0];
+          showInvErr(firstFieldErr || err.message || "Could not create invoice.");
+          return false;
         }
       }
-      showToast("Invoice added");
+
+      const nextId = Math.max(100, ...invoices.map(i => i.id)) + 1;
+      const clientName = isInline
+        ? payload.newClient.name
+        : clients.find(c => c.id === payload.clientId)?.name || "Client";
+      invoices.unshift({
+        id: nextId,
+        invoiceNumber: `PN-${getNow().getUTCFullYear()}-${nextId}`,
+        client: clientName,
+        description,
+        amount,
+        dueDate,
+        lateFeePercentPerMonth,
+        interestMode,
+        status: "Pending"
+      });
+      renderClientFilterOptions();
+      renderInvoices();
+      showToast("Invoice created locally");
       return true;
     }
-  )
-);
+  );
+
+  const updateSelectedClientReliability = val => {
+    const inlineBox = $("#invInlineClientBox");
+    if (inlineBox) inlineBox.hidden = val !== "__new__";
+    const relBox = $("#invClientReliabilityBox");
+    if (!relBox) return;
+    const cli = clients.find(c => String(c.id) === String(val));
+    if (!cli || cli.reliabilityScore === undefined) {
+      relBox.innerHTML = "";
+      return;
+    }
+    const hint = cli.reliabilitySuggestion
+      ? `<span style="display:block;margin-top:3px;color:${cli.reliabilityBadge === "Risky" ? "#b91c1c" : "#a16207"}">${escapeHtml(cli.reliabilitySuggestion)}</span>`
+      : "";
+    relBox.innerHTML = `${reliabilityBadgeHtml(cli)}${hint}`;
+  };
+  updateSelectedClientReliability($("#invClientSelect")?.value);
+  $("#invClientSelect")?.addEventListener("change", e => updateSelectedClientReliability(e.target.value));
+});
 
 $("#confirmModal").addEventListener("click", async () => {
   if (modalAction) {
@@ -1327,7 +1887,8 @@ renderProfile();
 refreshIcons();
 
 function playOverviewEntrance() {
-  const initialOverviewItems = getSectionRevealItems($("#page-overview"));
+  const initialSection = $("#page-paynudge") || $("#page-overview");
+  const initialOverviewItems = getSectionRevealItems(initialSection);
   if (initialOverviewItems.length) {
     applyRevealItems(initialOverviewItems, "down", {
       stepMs: 36,
@@ -1336,6 +1897,127 @@ function playOverviewEntrance() {
     });
   }
 }
+
+async function refreshPayNudgeWorkspace() {
+  if (document.documentElement.dataset.backend !== "connected") return;
+  const [srvSettings, srvClients, srvInvoices, srvProfile] = await Promise.all([
+    apiRequest("/api/app-settings"),
+    apiRequest("/api/clients"),
+    apiRequest("/api/invoices"),
+    apiRequest("/api/profile")
+  ]);
+  if (srvSettings && typeof srvSettings.demoOffsetDays === "number") {
+    demoOffsetDays = srvSettings.demoOffsetDays;
+    if (typeof srvSettings.bankRate === "number") {
+      bankRate = srvSettings.bankRate;
+      if ($("#bankRateInput")) $("#bankRateInput").value = String(bankRate);
+    }
+    if (typeof srvSettings.hasUdyam === "boolean") {
+      hasUdyam = srvSettings.hasUdyam;
+      if ($("#udyamToggle")) $("#udyamToggle").checked = hasUdyam;
+    }
+    renderSimulatedDateBanner();
+  }
+  if (Array.isArray(srvClients)) {
+    clients.splice(0, clients.length, ...srvClients);
+    renderClientFilterOptions();
+  }
+  if (Array.isArray(srvInvoices)) {
+    invoices.splice(0, invoices.length, ...srvInvoices);
+    renderClientFilterOptions();
+    renderInvoices();
+  }
+  if (srvProfile && srvProfile.name) {
+    profile = { ...profile, ...srvProfile };
+    renderProfile();
+  }
+}
+
+async function applyDemoOffsetDays(nextOffset) {
+  demoOffsetDays = nextOffset;
+  renderSimulatedDateBanner();
+  if (document.documentElement.dataset.backend === "connected") {
+    try {
+      await apiRequest("/api/app-settings", {
+        method: "PATCH",
+        body: JSON.stringify({ demoOffsetDays: nextOffset })
+      });
+      await refreshPayNudgeWorkspace();
+    } catch (err) {
+      console.warn("Demo Mode update failed:", err);
+    }
+  } else {
+    renderInvoices();
+  }
+  showToast(demoOffsetDays > 0 ? `Simulated clock: ${formatSimulatedDate(getNow())} (+${demoOffsetDays}d)` : "Demo clock reset to live date");
+}
+
+$("#demoModeToggle")?.addEventListener("change", e => {
+  applyDemoOffsetDays(e.target.checked ? 7 : 0);
+});
+
+$("#demoModeBanner")?.addEventListener("click", e => {
+  const ffBtn = e.target.closest("[data-ff-days]");
+  if (!ffBtn) return;
+  const val = ffBtn.dataset.ffDays;
+  const nextOffset = val === "reset" ? 0 : demoOffsetDays + Number(val || 0);
+  applyDemoOffsetDays(nextOffset);
+});
+
+async function resetDemoWorkspaceData() {
+  const btn = $("#resetDemoBtn");
+  if (document.documentElement.dataset.backend !== "connected") {
+    showToast("Server unavailable — start backend to seed Riya's data");
+    return;
+  }
+  if (btn) btn.disabled = true;
+  try {
+    const res = await apiRequest("/api/demo/reset", { method: "POST" });
+    await refreshPayNudgeWorkspace();
+    showToast(`Reset complete: ${res.persona} (${res.clientsCount} clients, ₹${Number(res.totalStuckPrincipal).toLocaleString("en-IN")} stuck)`);
+  } catch (err) {
+    showToast(err?.message || "Could not reset demo data");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+$("#resetDemoBtn")?.addEventListener("click", resetDemoWorkspaceData);
+
+$("#demoScriptPanel")?.addEventListener("click", async e => {
+  const stepBtn = e.target.closest("[data-demo-step]");
+  if (!stepBtn) return;
+  const step = Number(stepBtn.dataset.demoStep);
+  if (step === 1) {
+    await resetDemoWorkspaceData();
+  } else if (step === 2) {
+    const targetInv = invoices.find(i => i.interestMode === "msmed") || invoices.find(i => i.status === "Overdue") || invoices[0];
+    if (targetInv) $(`[data-details-inv="${targetInv.id}"]`)?.click();
+    else showToast("Run Step 1 first to seed Riya's invoices");
+  } else if (step === 3) {
+    await applyDemoOffsetDays(demoOffsetDays + 7);
+  } else if (step === 4) {
+    $("#runNudgesBtn")?.click();
+    const targetInv = invoices.find(i => i.status === "Overdue") || invoices[0];
+    if (targetInv) setTimeout(() => $(`[data-nudges="${targetInv.id}"]`)?.click(), 450);
+  } else if (step === 5) {
+    const targetInv = invoices.find(i => i.status !== "Paid" && i.publicToken) || invoices[0];
+    if (targetInv?.publicToken) {
+      window.open(`/pay/${encodeURIComponent(targetInv.publicToken)}`, "_blank", "noopener");
+      showToast("Opened public /pay/[token] mobile checkout");
+    } else {
+      showToast("Create or seed an invoice first");
+    }
+  } else if (step === 6) {
+    await refreshPayNudgeWorkspace();
+    const awaiting = invoices.find(i => i.status === "Awaiting Confirmation") || invoices.find(i => i.status !== "Paid");
+    if (awaiting) {
+      $(`[data-paid-inv="${awaiting.id}"]`)?.click();
+    } else {
+      showToast("All invoices are already paid!");
+    }
+  }
+});
 
 function applyServerJobs(serverJobs) {
   if (!Array.isArray(serverJobs) || !serverJobs.length) return;
@@ -1360,6 +2042,43 @@ async function refreshJobsForCurrentUser() {
   }
 }
 
+$("#udyamToggle")?.addEventListener("change", async e => {
+  hasUdyam = Boolean(e.target.checked);
+  if (document.documentElement.dataset.backend === "connected") {
+    try {
+      await apiRequest("/api/app-settings", {
+        method: "PATCH",
+        body: JSON.stringify({ hasUdyam })
+      });
+    } catch (err) {
+      console.warn("Udyam setting update failed:", err);
+    }
+  }
+  showToast(hasUdyam ? "Udyam registration enabled (MSMED mode active)" : "Udyam registration disabled");
+});
+
+$("#bankRateInput")?.addEventListener("change", async e => {
+  const nextRate = Number(e.target.value);
+  if (!Number.isFinite(nextRate) || nextRate < 0) return;
+  bankRate = nextRate;
+  if (document.documentElement.dataset.backend === "connected") {
+    try {
+      await apiRequest("/api/app-settings", {
+        method: "PATCH",
+        body: JSON.stringify({ bankRate })
+      });
+      const refreshed = await apiRequest("/api/invoices");
+      if (Array.isArray(refreshed)) {
+        invoices.splice(0, invoices.length, ...refreshed);
+      }
+    } catch (err) {
+      console.warn("Bank rate update failed:", err);
+    }
+  }
+  renderInvoices();
+  showToast(`RBI bank rate updated to ${bankRate}% p.a.`);
+});
+
 if (typeof window.initWorkSphereAuthUI === "function") {
   authController = window.initWorkSphereAuthUI({
     onAuthenticated(user) {
@@ -1375,10 +2094,11 @@ if (typeof window.initWorkSphereAuthUI === "function") {
       renderSaved();
       renderApplications();
       renderInvoices();
+      renderSimulatedDateBanner();
       refreshIcons();
       setViewMode("scroll-flow");
       $$(".standalone-page").forEach(p => p.classList.remove("active-page"));
-      setActiveNavState("overview");
+      setActiveNavState("paynudge");
       window.scrollTo({ top: 0, behavior: "auto" });
       playOverviewEntrance();
       scheduleScrollSync();
@@ -1397,6 +2117,8 @@ if (typeof window.initWorkSphereAuthUI === "function") {
   document.body.dataset.authState = "signed-in";
   const shell = $("#appShell");
   if (shell) shell.hidden = false;
+  setActiveNavState("paynudge");
+  renderSimulatedDateBanner();
   playOverviewEntrance();
   scheduleScrollSync();
 }
@@ -1407,23 +2129,48 @@ if (typeof window.initWorkSphereAuthUI === "function") {
   const badge = document.getElementById("backendStatus");
   const online = await checkBackend();
   if (badge) {
-    badge.textContent = online ? "API connected" : "Demo mode";
+    badge.textContent = online ? "API connected" : "Offline · Local preview";
     badge.classList.toggle("connected", online);
+    badge.classList.toggle("offline", !online);
   }
+  renderSimulatedDateBanner();
   if (!online) return;
+  isInvoicesLoading = true;
+  renderInvoices();
   try {
     const settled = await Promise.allSettled([
       apiRequest("/api/health"),
       apiRequest("/api/jobs"),
       apiRequest("/api/applications"),
       apiRequest("/api/invoices"),
-      apiRequest("/api/profile")
+      apiRequest("/api/profile"),
+      apiRequest("/api/app-settings"),
+      apiRequest("/api/clients")
     ]);
     const health = settled[0].status === "fulfilled" ? settled[0].value : null;
     const serverJobs = settled[1].status === "fulfilled" ? settled[1].value : null;
     const serverApps = settled[2].status === "fulfilled" ? settled[2].value : null;
     const serverInvoices = settled[3].status === "fulfilled" ? settled[3].value : null;
     const serverProfile = settled[4].status === "fulfilled" ? settled[4].value : null;
+    const serverSettings = settled[5].status === "fulfilled" ? settled[5].value : null;
+    const serverClients = settled[6].status === "fulfilled" ? settled[6].value : null;
+    if (serverSettings && typeof serverSettings.demoOffsetDays === "number") {
+      demoOffsetDays = serverSettings.demoOffsetDays;
+      if (typeof serverSettings.bankRate === "number") {
+        bankRate = serverSettings.bankRate;
+        if ($("#bankRateInput")) $("#bankRateInput").value = String(bankRate);
+      }
+      if (typeof serverSettings.hasUdyam === "boolean") {
+        hasUdyam = serverSettings.hasUdyam;
+        if ($("#udyamToggle")) $("#udyamToggle").checked = hasUdyam;
+      }
+      renderSimulatedDateBanner();
+    }
+    if (Array.isArray(serverClients)) {
+      clients.splice(0, clients.length, ...serverClients);
+      renderClientFilterOptions();
+    }
+    isInvoicesLoading = false;
     applyServerJobs(serverJobs);
     if (Array.isArray(serverApps)) {
       applications.splice(0, applications.length, ...serverApps);
@@ -1431,6 +2178,9 @@ if (typeof window.initWorkSphereAuthUI === "function") {
     }
     if (Array.isArray(serverInvoices)) {
       invoices.splice(0, invoices.length, ...serverInvoices);
+      renderClientFilterOptions();
+      renderInvoices();
+    } else {
       renderInvoices();
     }
     const hasAuthToken = typeof getAuthToken === "function" && Boolean(getAuthToken());

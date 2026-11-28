@@ -4,6 +4,9 @@ const crypto = require("crypto");
 const express = require("express");
 const cors = require("cors");
 const db = require("./db");
+const { computeClientReliability } = require("./lib/interest");
+const { computeInvoiceMetrics, daysBetweenDates, getDemoOffsetDays, getNow, toIsoDate } = require("./time");
+const { buildWhatsAppUrl, renderNudgeMessage, rewriteNudgeWithGemini, runDueNudges } = require("./nudges");
 const {
   EmailDeliveryError,
   getEmailProviderConfig,
@@ -541,11 +544,15 @@ async function analyzeResumeWithGroq(text, fileName) {
   };
 }
 
-app.get("/api/health", (_req, res) => {
-  const emailCfg = getEmailProviderConfig();
+app.get("/api/health", async (_req, res) => {
+  const [emailCfg, settings] = [getEmailProviderConfig(), await db.getAppSettings()];
+  const now = getNow();
   res.json({
     ok: true,
     service: "WorkSphere API",
+    simulatedNow: now.toISOString(),
+    simulatedDate: toIsoDate(now),
+    demoOffsetDays: settings.demoOffsetDays,
     integrations: {
       database: db.isSupabaseConfigured() ? "Supabase Postgres" : "In-memory (demo)",
       liveJobs: ["Jobicy", "Remotive", "Arbeitnow", "Remote OK", "Himalayas", ...(process.env.ADZUNA_APP_ID ? ["Adzuna"] : [])],
@@ -556,6 +563,31 @@ app.get("/api/health", (_req, res) => {
         : "Built-in ATS Analyzer",
       emailDelivery: emailCfg.configured ? emailCfg.provider : "Not configured"
     }
+  });
+});
+
+app.get("/api/app-settings", async (_req, res) => {
+  const settings = await db.getAppSettings();
+  const now = getNow();
+  res.json({
+    demoOffsetDays: settings.demoOffsetDays,
+    bankRate: settings.bankRate,
+    hasUdyam: Boolean(settings.hasUdyam),
+    simulatedNow: now.toISOString(),
+    simulatedDate: toIsoDate(now)
+  });
+});
+
+app.patch("/api/app-settings", async (req, res) => {
+  const { demoOffsetDays, bankRate, hasUdyam } = req.body || {};
+  const settings = await db.updateAppSettings({ demoOffsetDays, bankRate, hasUdyam });
+  const now = getNow();
+  res.json({
+    demoOffsetDays: settings.demoOffsetDays,
+    bankRate: settings.bankRate,
+    hasUdyam: Boolean(settings.hasUdyam),
+    simulatedNow: now.toISOString(),
+    simulatedDate: toIsoDate(now)
   });
 });
 
@@ -617,27 +649,508 @@ app.delete("/api/applications/:id", async (req, res) => {
   res.status(204).end();
 });
 
-app.get("/api/invoices", async (_req, res) => {
-  res.json(await db.listInvoices());
+app.get("/api/clients", async (_req, res) => {
+  try {
+    const [clients, invoices, promises, settings] = await Promise.all([
+      db.listClients(),
+      db.listInvoices(),
+      db.listPaymentPromises(),
+      db.getAppSettings()
+    ]);
+    const now = getNow();
+    const enriched = clients.map(c => {
+      const clientInvoices = invoices.filter(
+        i => i.clientId === c.id || String(i.client || "").trim().toLowerCase() === c.name.trim().toLowerCase()
+      );
+      let lateCount = 0;
+      let totalDaysLate = 0;
+      for (const inv of clientInvoices) {
+        const metrics = computeInvoiceMetrics(inv, now, settings.bankRate);
+        let lateDays = metrics.daysOverdue;
+        if (String(inv.status).toLowerCase() === "paid" && inv.paidAt && inv.dueDate) {
+          const paidDate = String(inv.paidAt).slice(0, 10);
+          lateDays = Math.max(0, daysBetweenDates(inv.dueDate, new Date(`${paidDate}T00:00:00.000Z`)));
+        }
+        if (lateDays > 0) {
+          lateCount += 1;
+          totalDaysLate += lateDays;
+        }
+      }
+      const invIds = new Set(clientInvoices.map(i => i.id));
+      const brokenPromises = promises.filter(p => invIds.has(p.invoiceId) && p.outcome === "broken").length;
+      const reliability = computeClientReliability({
+        totalInvoices: clientInvoices.length,
+        lateInvoices: lateCount,
+        avgDaysLate: lateCount > 0 ? totalDaysLate / lateCount : 0,
+        brokenPromises
+      });
+      return {
+        ...c,
+        reliabilityScore: reliability.score,
+        reliabilityBadge: reliability.badge,
+        reliabilityColor: reliability.color,
+        reliabilitySuggestion: reliability.suggestion,
+        lateInvoiceRatio: reliability.lateInvoiceRatio,
+        avgDaysLate: reliability.avgDaysLate,
+        brokenPromises: reliability.brokenPromises
+      };
+    });
+    res.json(enriched);
+  } catch (err) {
+    console.warn("Clients list failed:", err.message);
+    res.status(503).json({ error: "Could not load clients from database." });
+  }
 });
+
+app.post("/api/clients", async (req, res) => {
+  const validation = db.validateClientInput(req.body || {});
+  if (!validation.valid) {
+    return res.status(400).json({ error: "Please fix client details.", fieldErrors: validation.errors });
+  }
+  try {
+    const created = await db.createClient(validation.data);
+    res.status(201).json(created);
+  } catch (err) {
+    console.warn("Client create failed:", err.message);
+    res.status(503).json({ error: "Could not save client to database." });
+  }
+});
+
+app.patch("/api/clients/:id", async (req, res) => {
+  const existing = await db.getClientById(req.params.id);
+  if (!existing) return res.status(404).json({ error: "Client not found" });
+  const merged = {
+    name: req.body?.name ?? existing.name,
+    email: req.body?.email ?? existing.email,
+    phone: req.body?.phone ?? existing.phone,
+    optedOut: req.body?.optedOut ?? existing.optedOut
+  };
+  const validation = db.validateClientInput(merged);
+  if (!validation.valid) {
+    return res.status(400).json({ error: "Please fix client details.", fieldErrors: validation.errors });
+  }
+  try {
+    const updated = await db.updateClient(req.params.id, validation.data);
+    res.json(updated);
+  } catch (err) {
+    console.warn("Client update failed:", err.message);
+    res.status(503).json({ error: "Could not update client." });
+  }
+});
+
+app.get("/api/invoices", async (_req, res) => {
+  const settings = await db.getAppSettings();
+  const now = getNow();
+  const [rows, clients] = await Promise.all([db.listInvoices(), db.listClients()]);
+  const clientById = new Map(clients.map(c => [c.id, c]));
+  const enriched = rows.map(inv => {
+    const metrics = computeInvoiceMetrics(inv, now, settings.bankRate);
+    const linkedClient = inv.clientId ? clientById.get(inv.clientId) : null;
+    return {
+      ...inv,
+      ...metrics,
+      clientEmail: linkedClient?.email || "",
+      clientPhone: linkedClient?.phone || ""
+    };
+  });
+  res.json(enriched);
+});
+
+app.get("/api/invoices/:id/nudges", async (req, res) => {
+  const inv = await db.getInvoiceById(req.params.id);
+  if (!inv) return res.status(404).json({ error: "Invoice not found" });
+  const [nudges, settings, profile, client] = await Promise.all([
+    db.listNudges(inv.id),
+    db.getAppSettings(),
+    db.getProfile(),
+    inv.clientId ? db.getClientById(inv.clientId) : Promise.resolve(null)
+  ]);
+  const metrics = computeInvoiceMetrics(inv, getNow(), settings.bankRate);
+  const proto = req.headers["x-forwarded-proto"] || req.protocol || "http";
+  const host = req.get("host");
+  const baseUrl = host ? `${proto}://${host}` : "";
+
+  const enriched = nudges.map(n => {
+    const body =
+      n.messageBody ||
+      renderNudgeMessage({
+        tone: n.tone,
+        invoice: inv,
+        metrics,
+        freelancerName: profile?.name || "WorkSphere Freelancer",
+        baseUrl
+      }).body;
+    const deliveryLabel = n.status === "sent" && n.channel === "simulated" ? "sent (simulated)" : n.status;
+    return {
+      ...n,
+      messageBody: body,
+      deliveryLabel,
+      clientPhone: client?.phone || "",
+      waUrl: buildWhatsAppUrl(client?.phone || "", body)
+    };
+  });
+  res.json(enriched);
+});
+
+app.post("/api/nudges/run", async (req, res) => {
+  try {
+    const proto = req.headers["x-forwarded-proto"] || req.protocol || "http";
+    const host = req.get("host");
+    const baseUrl = host ? `${proto}://${host}` : "";
+    const result = await runDueNudges({ baseUrl });
+    res.json(result);
+  } catch (err) {
+    console.warn("Nudge run failed:", err.message);
+    res.status(500).json({ error: "Could not run scheduled nudges." });
+  }
+});
+
+app.post("/api/demo/reset", async (_req, res) => {
+  try {
+    const result = await db.seedRiyaDemoData();
+    res.json(result);
+  } catch (err) {
+    console.warn("Demo seed reset failed:", err.message);
+    res.status(500).json({ error: "Could not reset demo data." });
+  }
+});
+
+app.post("/api/nudges/:id/rewrite", async (req, res) => {
+  const nudge = await db.getNudgeById(req.params.id);
+  if (!nudge) return res.status(404).json({ error: "Nudge not found" });
+  const inv = await db.getInvoiceById(nudge.invoiceId);
+  if (!inv) return res.status(404).json({ error: "Invoice not found" });
+
+  const allowedTones = ["friendly", "polite", "neutral", "firm", "formal", "promise_followup"];
+  const requestedTone = String(req.body?.tone || nudge.tone || "polite").toLowerCase();
+  const tone = allowedTones.includes(requestedTone) ? requestedTone : "polite";
+
+  const [settings, profile, client] = await Promise.all([
+    db.getAppSettings(),
+    db.getProfile(),
+    inv.clientId ? db.getClientById(inv.clientId) : Promise.resolve(null)
+  ]);
+  const metrics = computeInvoiceMetrics(inv, getNow(), settings.bankRate);
+  const proto = req.headers["x-forwarded-proto"] || req.protocol || "http";
+  const host = req.get("host");
+  const baseUrl = host ? `${proto}://${host}` : "";
+
+  const rewritten = await rewriteNudgeWithGemini({
+    tone,
+    invoice: inv,
+    metrics,
+    freelancerName: profile?.name || "WorkSphere Freelancer",
+    baseUrl
+  });
+
+  res.json({
+    id: nudge.id,
+    tone,
+    messageBody: rewritten.body,
+    provider: rewritten.provider,
+    waUrl: buildWhatsAppUrl(client?.phone || "", rewritten.body)
+  });
+});
+
+app.patch("/api/nudges/:id", async (req, res) => {
+  const nudge = await db.getNudgeById(req.params.id);
+  if (!nudge) return res.status(404).json({ error: "Nudge not found" });
+  const allowedTones = ["friendly", "polite", "neutral", "firm", "formal", "promise_followup"];
+  const nextTone = req.body?.tone ? String(req.body.tone).toLowerCase() : nudge.tone;
+  if (!allowedTones.includes(nextTone)) {
+    return res.status(400).json({ error: "Invalid tone" });
+  }
+  const nextBody = typeof req.body?.messageBody === "string" ? req.body.messageBody.trim() : nudge.messageBody;
+  if (!nextBody) {
+    return res.status(400).json({ error: "Message body cannot be empty" });
+  }
+  const updated = await db.updateNudge(nudge.id, { tone: nextTone, messageBody: nextBody });
+  const inv = await db.getInvoiceById(nudge.invoiceId);
+  const client = inv?.clientId ? await db.getClientById(inv.clientId) : null;
+  res.json({
+    ...updated,
+    waUrl: buildWhatsAppUrl(client?.phone || "", updated?.messageBody || nextBody)
+  });
+});
+
+app.get("/api/invoices/:id/details", async (req, res) => {
+  const inv = await db.getInvoiceById(req.params.id);
+  if (!inv) return res.status(404).json({ error: "Invoice not found" });
+  const [settings, profile, client, promises, events] = await Promise.all([
+    db.getAppSettings(),
+    db.getProfile(),
+    inv.clientId ? db.getClientById(inv.clientId) : Promise.resolve(null),
+    db.listPaymentPromises(inv.id),
+    db.listInvoiceEvents(inv.id)
+  ]);
+  const now = getNow();
+  const metrics = computeInvoiceMetrics(inv, now, settings.bankRate);
+  res.json({
+    ...inv,
+    ...metrics,
+    bankRate: settings.bankRate,
+    hasUdyam: Boolean(settings.hasUdyam),
+    freelancer: { name: profile?.name || "WorkSphere Freelancer", email: profile?.email || "", upiId: profile?.upiId || "" },
+    clientDetails: client || { name: inv.client, email: "", phone: "" },
+    promises,
+    events
+  });
+});
+
+app.get("/api/invoices/:id/legal-notice.pdf", async (req, res) => {
+  const inv = await db.getInvoiceById(req.params.id);
+  if (!inv) return res.status(404).json({ error: "Invoice not found" });
+  const [settings, profile, client] = await Promise.all([
+    db.getAppSettings(),
+    db.getProfile(),
+    inv.clientId ? db.getClientById(inv.clientId) : Promise.resolve(null)
+  ]);
+  const now = getNow();
+  const metrics = computeInvoiceMetrics(inv, now, settings.bankRate);
+  if (metrics.status === "Paid") {
+    return res.status(400).json({ error: "Cannot generate a legal notice for a paid invoice." });
+  }
+  if (metrics.daysOverdue < 15) {
+    return res.status(400).json({ error: "Legal notice PDF is available once an invoice is 15+ days overdue." });
+  }
+
+  try {
+    const { PDFDocument, StandardFonts, rgb } = require("pdf-lib");
+    const pdfDoc = await PDFDocument.create();
+    const page = pdfDoc.addPage([595.28, 841.89]);
+    const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+    const fontReg = await pdfDoc.embedFont(StandardFonts.Helvetica);
+
+    const hasUdyam = Boolean(settings.hasUdyam || profile?.hasUdyam);
+    const invNo = inv.invoiceNumber || `WS-${inv.id}`;
+    const freelancerName = profile?.name || "WorkSphere Freelancer";
+    const freelancerEmail = profile?.email || "Not provided";
+    const clientName = client?.name || inv.client;
+    const clientEmail = client?.email || "Not provided";
+    const clientPhone = client?.phone || "Not provided";
+    const interestAmt = hasUdyam && inv.interestMode === "msmed" ? metrics.msmedInterest : metrics.contractualLateFee;
+    const totalDemand = Number(inv.amount) + interestAmt;
+
+    let y = 785;
+    const draw = (text, { bold = false, size = 11, color = rgb(0.12, 0.13, 0.2), gap = 18 } = {}) => {
+      page.drawText(String(text), { x: 50, y, size, font: bold ? fontBold : fontReg, color });
+      y -= gap;
+    };
+
+    draw("FORMAL 15-DAY PAYMENT DEMAND NOTICE", { bold: true, size: 16, color: rgb(0.35, 0.27, 0.85), gap: 26 });
+    draw(`Date: ${toIsoDate(now)}`, { size: 10, gap: 16 });
+    draw(`Reference: Legal Demand for Invoice ${invNo}`, { bold: true, size: 11, gap: 24 });
+
+    draw("FROM (FREELANCER / SUPPLIER):", { bold: true, size: 11, gap: 16 });
+    draw(`${freelancerName} (${freelancerEmail})`, { gap: 22 });
+
+    draw("TO (CLIENT / RECIPIENT):", { bold: true, size: 11, gap: 16 });
+    draw(`${clientName} | Email: ${clientEmail} | Phone: ${clientPhone}`, { gap: 26 });
+
+    draw("INVOICE & AMOUNT BREAKDOWN:", { bold: true, size: 11, gap: 16 });
+    draw(`Invoice Number: ${invNo}`, { gap: 16 });
+    draw(`Description: ${inv.description || "Freelance project deliverables"}`, { gap: 16 });
+    draw(`Due Date: ${inv.dueDate} (${metrics.daysOverdue} days overdue)`, { gap: 16 });
+    draw(`Principal Amount: INR ${Number(inv.amount).toLocaleString("en-IN")}`, { gap: 16 });
+    draw(
+      `Accrued Interest (${hasUdyam && inv.interestMode === "msmed" ? "MSMED 3x Bank Rate" : "Contractual"}): INR ${interestAmt.toLocaleString("en-IN")}`,
+      { gap: 16 }
+    );
+    draw(`Total Payable Within 15 Days: INR ${totalDemand.toLocaleString("en-IN")}`, { bold: true, size: 12, gap: 26 });
+
+    draw("DEMAND NOTICE:", { bold: true, size: 11, gap: 16 });
+    draw(
+      `Despite reminders, payment for invoice ${invNo} remains unpaid for ${metrics.daysOverdue} days.`,
+      { gap: 16 }
+    );
+    draw(
+      `You are requested to remit INR ${totalDemand.toLocaleString("en-IN")} within 15 days of receipt of this notice.`,
+      { gap: 22 }
+    );
+
+    if (hasUdyam) {
+      draw("STATUTORY MSMED ACT REFERENCE (UDYAM REGISTERED):", { bold: true, size: 10, color: rgb(0.35, 0.27, 0.85), gap: 15 });
+      draw(
+        "Under Sections 15 & 16 of the MSMED Act, 2006, delayed payments beyond 45 days attract",
+        { size: 10, gap: 14 }
+      );
+      draw(
+        `compound interest at 3x the RBI Bank Rate (${settings.bankRate}% p.a.) and may be referred to MSEFC.`,
+        { size: 10, gap: 24 }
+      );
+    }
+
+    page.drawText("Template only, consult a lawyer before sending.", {
+      x: 50,
+      y: 48,
+      size: 10,
+      font: fontBold,
+      color: rgb(0.55, 0.2, 0.2)
+    });
+
+    const pdfBytes = await pdfDoc.save();
+    await db.logInvoiceEvent(inv.id, "legal_notice_downloaded", {
+      daysOverdue: metrics.daysOverdue,
+      hasUdyam,
+      totalDemand
+    });
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="Legal-Notice-${invNo}.pdf"`);
+    res.send(Buffer.from(pdfBytes));
+  } catch (err) {
+    console.warn("Legal notice PDF generation failed:", err.message);
+    res.status(500).json({ error: "Could not generate Legal Notice PDF." });
+  }
+});
+
 app.post("/api/invoices", async (req, res) => {
-  const { client, amount, dueDate } = req.body || {};
-  if (!client || !Number.isFinite(Number(amount)) || Number(amount) <= 0 || !dueDate) {
+  const settings = await db.getAppSettings();
+  const {
+    client,
+    clientId,
+    newClient,
+    description = "",
+    amount,
+    dueDate,
+    lateFeePercentPerMonth = 2.0,
+    interestMode = "contractual"
+  } = req.body || {};
+
+  let resolvedClientId = clientId ? Number(clientId) : null;
+  let resolvedClientName = typeof client === "string" ? client.trim() : "";
+
+  if (newClient && typeof newClient === "object" && String(newClient.name || "").trim()) {
+    const clientValidation = db.validateClientInput(newClient);
+    if (!clientValidation.valid) {
+      return res.status(400).json({ error: "Invalid inline client details.", fieldErrors: clientValidation.errors });
+    }
+    const createdClient = await db.createClient(clientValidation.data);
+    resolvedClientId = createdClient?.id || null;
+    resolvedClientName = createdClient?.name || clientValidation.data.name;
+  } else if (resolvedClientId && !resolvedClientName) {
+    const foundClient = await db.getClientById(resolvedClientId);
+    if (!foundClient) return res.status(404).json({ error: "Selected client not found" });
+    resolvedClientName = foundClient.name;
+  }
+
+  if (!resolvedClientName || !Number.isFinite(Number(amount)) || Number(amount) <= 0 || !dueDate) {
     return res.status(400).json({ error: "client, positive amount and dueDate are required" });
   }
+
   const invoice = await db.createInvoice({
-    client: String(client).trim(),
+    client: resolvedClientName,
+    clientId: resolvedClientId,
+    description: String(description || "").trim().slice(0, 300),
     amount: Number(amount),
-    dueDate
+    dueDate: String(dueDate).slice(0, 10),
+    lateFeePercentPerMonth: Number(lateFeePercentPerMonth),
+    interestMode: interestMode === "msmed" ? "msmed" : "contractual"
   });
-  res.status(201).json(invoice);
+  if (!invoice) {
+    return res.status(503).json({ error: "Could not create invoice." });
+  }
+  const metrics = computeInvoiceMetrics(invoice, getNow(), settings.bankRate);
+  res.status(201).json({ ...invoice, ...metrics });
 });
 app.patch("/api/invoices/:id", async (req, res) => {
-  const allowed = ["Pending", "Overdue", "Paid"];
+  const allowed = ["Pending", "Overdue", "Awaiting Confirmation", "Paid"];
   if (!allowed.includes(req.body?.status)) return res.status(400).json({ error: "Invalid status" });
   const updated = await db.updateInvoiceStatus(req.params.id, req.body.status);
   if (!updated) return res.status(404).json({ error: "Invoice not found" });
   res.json(updated);
+});
+
+// ---- Public PayNudge Checkout Endpoints (no login required) ----
+app.get("/api/pay/:token", async (req, res) => {
+  const invoice = await db.getInvoiceByPublicToken(req.params.token);
+  if (!invoice) return res.status(404).json({ error: "Invoice link not found or expired." });
+
+  const [settings, profile, client, promises] = await Promise.all([
+    db.getAppSettings(),
+    db.getProfile(),
+    invoice.clientId ? db.getClientById(invoice.clientId) : Promise.resolve(null),
+    db.listPaymentPromises(invoice.id)
+  ]);
+
+  const now = getNow();
+  const metrics = computeInvoiceMetrics(invoice, now, settings.bankRate);
+  const freelancerName = profile?.name || "WorkSphere Freelancer";
+  const upiId = profile?.upiId || process.env.WORKSPHERE_UPI_ID || "alexkumar@upi";
+  const totalPayable = metrics.totalWithLateFee;
+  const note = `${invoice.invoiceNumber || `WS-${invoice.id}`} Payment`;
+  const upiLink = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(freelancerName)}&am=${totalPayable}&cu=INR&tn=${encodeURIComponent(note)}`;
+
+  let qrDataUrl = "";
+  try {
+    const QRCode = require("qrcode");
+    qrDataUrl = await QRCode.toDataURL(upiLink, { width: 260, margin: 2 });
+  } catch (err) {
+    console.warn("qrcode library unavailable, falling back:", err.message);
+    qrDataUrl = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(upiLink)}`;
+  }
+
+  await db.logInvoiceEvent(invoice.id, "viewed", { source: "public_pay_page" });
+
+  res.json({
+    id: invoice.id,
+    invoiceNumber: invoice.invoiceNumber || `WS-${invoice.id}`,
+    description: invoice.description || "Freelance project milestone",
+    clientName: invoice.client,
+    clientOptedOut: Boolean(client?.optedOut),
+    freelancerName,
+    upiId,
+    amount: Number(invoice.amount),
+    lateFee: metrics.lateFee,
+    totalPayable,
+    dueDate: invoice.dueDate,
+    daysOverdue: metrics.daysOverdue,
+    effectiveRatePerMonth: metrics.effectiveRatePerMonth,
+    interestMode: invoice.interestMode || "contractual",
+    status: metrics.status,
+    promise: promises?.[0] || null,
+    upiLink,
+    qrDataUrl,
+    simulatedDate: toIsoDate(now)
+  });
+});
+
+app.post("/api/pay/:token/promise", async (req, res) => {
+  const invoice = await db.getInvoiceByPublicToken(req.params.token);
+  if (!invoice) return res.status(404).json({ error: "Invoice link not found." });
+  if (String(invoice.status).toLowerCase() === "paid") {
+    return res.status(400).json({ error: "This invoice is already paid." });
+  }
+  try {
+    const promise = await db.createPaymentPromise(invoice.id, req.body?.promisedDate);
+    res.status(201).json({ promise, message: "Payment promise recorded. Automated nudges paused." });
+  } catch (err) {
+    if (err?.code === "DB_ERROR") {
+      return res.status(err.status || 400).json({ error: err.message });
+    }
+    res.status(500).json({ error: "Could not record payment promise." });
+  }
+});
+
+app.post("/api/pay/:token/paid", async (req, res) => {
+  const invoice = await db.getInvoiceByPublicToken(req.params.token);
+  if (!invoice) return res.status(404).json({ error: "Invoice link not found." });
+  if (String(invoice.status).toLowerCase() === "paid") {
+    return res.json({ status: "Paid", message: "Invoice is already marked Paid." });
+  }
+  const updated = await db.updateInvoiceStatus(invoice.id, "Awaiting Confirmation");
+  await db.logInvoiceEvent(invoice.id, "client_marked_paid", { source: "public_pay_page" });
+  res.json({
+    status: updated?.status || "Awaiting Confirmation",
+    message: "Marked as paid — awaiting freelancer confirmation."
+  });
+});
+
+app.post("/api/pay/:token/opt-out", async (req, res) => {
+  const invoice = await db.getInvoiceByPublicToken(req.params.token);
+  if (!invoice) return res.status(404).json({ error: "Invoice link not found." });
+  await db.optOutClientByInvoice(invoice);
+  res.json({ optedOut: true, message: "You have opted out. All future reminders are stopped." });
 });
 app.delete("/api/invoices/:id", async (req, res) => {
   const removed = await db.deleteInvoice(req.params.id);
@@ -930,6 +1443,9 @@ app.use("/api", (req, res) => res.status(404).json({ error: `Route not found: ${
 // Serve static frontend files when running locally via Node/Express (Vercel serves WorkSphere-Frontend directly)
 if (!process.env.VERCEL) {
   app.use(express.static(FRONTEND_DIR));
+  app.get("/pay/:token", (_req, res) => {
+    res.sendFile(path.join(FRONTEND_DIR, "pay.html"));
+  });
   app.get("*", (_req, res) => {
     res.sendFile(path.join(FRONTEND_DIR, "index.html"));
   });
@@ -940,7 +1456,28 @@ if (!process.env.VERCEL) {
 }
 
 if (require.main === module) {
-  app.listen(PORT, () => console.log(`WorkSphere API running at http://localhost:${PORT}`));
+  app.listen(PORT, () => {
+    console.log(`WorkSphere API running at http://localhost:${PORT}`);
+    if (!process.env.VERCEL) {
+      try {
+        const cron = require("node-cron");
+        let isRunning = false;
+        cron.schedule("* * * * *", async () => {
+          if (isRunning) return;
+          isRunning = true;
+          try {
+            await runDueNudges({ baseUrl: `http://localhost:${PORT}` });
+          } catch (err) {
+            console.warn("Scheduled nudge tick failed:", err.message);
+          } finally {
+            isRunning = false;
+          }
+        });
+      } catch (err) {
+        console.warn("node-cron scheduler unavailable:", err.message);
+      }
+    }
+  });
 }
 
 module.exports = app;

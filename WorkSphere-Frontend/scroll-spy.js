@@ -8,6 +8,12 @@
   }
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   const PAGE_META = {
+    paynudge: {
+      label: "PayNudge",
+      group: "freelancer",
+      groupLabel: "PayNudge Hero",
+      scrollable: true
+    },
     overview: {
       label: "Overview",
       group: "workspace",
@@ -30,12 +36,6 @@
       label: "Applications",
       group: "workspace",
       groupLabel: "Workspace",
-      scrollable: true
-    },
-    paynudge: {
-      label: "PayNudge",
-      group: "freelancer",
-      groupLabel: "Freelancer Tools",
       scrollable: true
     },
     resume: {

@@ -298,15 +298,17 @@
 <div class="app-shell" id="appShell" hidden>
   <aside class="sidebar" id="sidebar">
     <div class="brand"><div class="brand-mark"><i data-lucide="orbit"></i></div><span>work<span class="brand-light">sphere</span></span></div>
-    <div class="workspace-label active-group" data-group="workspace">WORKSPACE</div>
+    <div class="workspace-label active-group" data-group="freelancer">PAYNUDGE · HERO</div>
     <nav class="nav" aria-label="Workspace and tools navigation">
-      <button class="nav-item active" data-page="overview" aria-current="page"><i data-lucide="layout-dashboard"></i><span>Overview</span></button>
+      <button class="nav-item active" data-page="paynudge" aria-current="page"><i data-lucide="wallet"></i><span>PayNudge</span><span class="nav-pill">Hero</span></button>
+      <div class="nav-divider"></div>
+      <div class="workspace-label" data-group="workspace">WORKSPACE</div>
+      <button class="nav-item" data-page="overview"><i data-lucide="layout-dashboard"></i><span>Overview</span></button>
       <button class="nav-item" data-page="find-jobs"><i data-lucide="search"></i><span>Find opportunities</span><span class="nav-pill">New</span></button>
       <button class="nav-item" data-page="saved"><i data-lucide="bookmark"></i><span>Saved jobs</span><span class="nav-count" id="savedCount">3</span></button>
       <button class="nav-item" data-page="applications"><i data-lucide="send"></i><span>Applications</span></button>
       <div class="nav-divider"></div>
       <div class="workspace-label" data-group="freelancer">FREELANCER TOOLS</div>
-      <button class="nav-item" data-page="paynudge"><i data-lucide="wallet"></i><span>PayNudge</span><span class="nav-dot"></span></button>
       <button class="nav-item" data-page="resume"><i data-lucide="file-user"></i><span>Resume analyzer</span></button>
       <div class="nav-divider"></div>
       <div class="workspace-label" data-group="preferences">PREFERENCES</div>
@@ -315,14 +317,14 @@
     </nav>
     <div class="sidebar-bottom">
       <div class="upgrade-card"><div class="upgrade-icon"><i data-lucide="sparkles"></i></div><strong>Make your next move</strong><p>Complete your profile to get sharper recommendations.</p><button data-page-link="profile">Complete profile <i data-lucide="arrow-up-right"></i></button></div>
-      <div class="user-mini"><div class="avatar" id="sidebarAvatar">AK</div><div class="user-info"><strong id="sidebarUserName">Alex Kumar</strong><span>Free workspace</span></div><button class="more-btn" aria-label="More" data-page-link="settings"><i data-lucide="ellipsis"></i></button></div>
+      <div class="user-mini"><div class="avatar" id="sidebarAvatar">RS</div><div class="user-info"><strong id="sidebarUserName">Riya Sharma</strong><span>PayNudge Freelancer</span></div><button class="more-btn" aria-label="More" data-page-link="settings"><i data-lucide="ellipsis"></i></button></div>
     </div>
   </aside>
 
   <main class="main scroll-flow-mode" id="mainContainer">
     <header class="topbar">
       <button class="mobile-menu" id="mobileMenu" aria-label="Toggle navigation menu"><i data-lucide="menu"></i></button>
-      <div class="breadcrumb"><span id="crumbGroup">Workspace</span> <i data-lucide="chevron-right"></i> <strong id="crumb">Overview</strong><span class="backend-status" id="backendStatus">Checking backend…</span></div>
+      <div class="breadcrumb"><span id="crumbGroup">PayNudge Hero</span> <i data-lucide="chevron-right"></i> <strong id="crumb">PayNudge</strong><span class="backend-status" id="backendStatus">Checking backend…</span></div>
       <div class="top-actions">
         <div class="search-global"><i data-lucide="search"></i><input id="globalSearch" placeholder="Search anything..." aria-label="Search opportunities" /></div>
         <button class="icon-btn" title="Notifications" aria-label="Notifications" id="notifyBtn"><i data-lucide="bell"></i><span class="notification-dot"></span></button>
@@ -357,22 +359,113 @@
     </header>
 
     <nav class="mobile-scroll-tabs" id="mobileScrollTabs" aria-label="Quick section jump">
-      <button class="mobile-tab-btn active" data-page="overview" aria-current="page">Overview</button>
+      <button class="mobile-tab-btn active" data-page="paynudge" aria-current="page">PayNudge</button>
+      <span class="mobile-tab-sep" aria-hidden="true"></span>
+      <button class="mobile-tab-btn" data-page="overview">Overview</button>
       <button class="mobile-tab-btn" data-page="find-jobs">Opportunities</button>
       <button class="mobile-tab-btn" data-page="saved">Saved</button>
       <button class="mobile-tab-btn" data-page="applications">Applications</button>
-      <span class="mobile-tab-sep" aria-hidden="true"></span>
-      <button class="mobile-tab-btn" data-page="paynudge">PayNudge</button>
       <button class="mobile-tab-btn" data-page="resume">Resume AI</button>
     </nav>
 
-    <section class="page scroll-section active-page is-in-view" id="page-overview" data-scroll-page="overview" data-scroll-group="workspace">
+    <section class="page scroll-section active-page is-in-view" id="page-paynudge" data-scroll-page="paynudge" data-scroll-group="freelancer">
+      <div class="page-title-row">
+        <div>
+          <div class="eyebrow">PAYNUDGE · FREELANCER COMMAND CENTER</div>
+          <h1>PayNudge</h1>
+          <p class="muted">Tu kaam kar, paise hum maangenge. Recover overdue client payments without awkward follow-ups.</p>
+        </div>
+        <div class="action-group">
+          <button class="secondary-btn" id="runNudgesBtn" type="button"><i data-lucide="bell-ring"></i> Run nudges now</button>
+          <button class="secondary-btn" id="manageClientsBtn" type="button"><i data-lucide="users"></i> Clients</button>
+          <button class="primary-btn" id="newInvoice" type="button"><i data-lucide="plus"></i> Create invoice</button>
+        </div>
+      </div>
+      <div class="stats-grid pay-stats"><div class="stat-card"><div class="stat-top"><span>Money stuck</span><span class="stat-icon purple"><i data-lucide="wallet"></i></span></div><div class="stat-number" id="payRecoverableAmount">₹0</div><div class="stat-foot" id="payRecoverableFoot">0 unpaid invoices</div></div><div class="stat-card"><div class="stat-top"><span>Paid this month</span><span class="stat-icon green"><i data-lucide="check-circle"></i></span></div><div class="stat-number" id="payPaidAmount">₹0</div><div class="stat-foot" id="payPaidFoot">0 invoices paid</div></div><div class="stat-card"><div class="stat-top"><span>Overdue</span><span class="stat-icon orange"><i data-lucide="clock"></i></span></div><div class="stat-number" id="payOverdueAmount">₹0</div><div class="stat-foot" id="payOverdueFoot"><span class="warning-text">0 invoices</span> need follow-up</div></div></div>
+      <div class="table-card">
+        <div class="table-title">
+          <div>
+            <h2>Recent invoices</h2>
+            <span class="subtle" id="invoiceCountMeta">Live database records · computed with getNow()</span>
+          </div>
+          <div class="action-group">
+            <select id="invoiceStatusFilter" aria-label="Filter invoices by status" style="border:1px solid var(--line);border-radius:7px;padding:6px 10px;font-size:11px;background:#fff;color:var(--text)">
+              <option value="all">All statuses</option>
+              <option value="Pending">Pending</option>
+              <option value="Overdue">Overdue</option>
+              <option value="Paid">Paid</option>
+            </select>
+            <select id="invoiceClientFilter" aria-label="Filter invoices by client" style="border:1px solid var(--line);border-radius:7px;padding:6px 10px;font-size:11px;background:#fff;color:var(--text)">
+              <option value="all">All clients</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th>INVOICE</th><th>CLIENT</th><th>AMOUNT</th><th>LATE FEE</th><th>DUE DATE</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody id="invoiceRows"></tbody></table></div>
+      </div>
+      <div class="pay-note pay-note-demo" id="demoModeBanner" style="flex-wrap:wrap;gap:12px">
+        <div class="pay-note-left">
+          <i data-lucide="calendar-clock"></i>
+          <div>
+            <strong>Demo Mode <span class="subtle" id="demoOffsetBadge">(Live clock · +0d)</span></strong>
+            <p>Simulated date: <strong id="simulatedDateText">—</strong> · Fast-forward time or reset Riya's ₹85k freelance studio data.</p>
+          </div>
+        </div>
+        <div class="pay-note-controls" style="flex-wrap:wrap">
+          <button type="button" class="table-action" data-ff-days="1">+1 day</button>
+          <button type="button" class="table-action" data-ff-days="7">+7 days</button>
+          <button type="button" class="table-action" data-ff-days="15">+15 days</button>
+          <button type="button" class="table-action" data-ff-days="reset">0d</button>
+          <button type="button" class="table-action success" id="resetDemoBtn">Reset demo data</button>
+          <label class="switch" title="Toggle Demo Mode (+7 days)">
+            <input type="checkbox" id="demoModeToggle" aria-label="Toggle Demo Mode">
+            <span></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="table-card" id="demoScriptPanel" style="margin-top:14px">
+        <div class="table-title">
+          <div>
+            <h2>Hackathon Demo Script (6 Steps)</h2>
+            <span class="subtle">One-click guided walkthrough for judges</span>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;padding:12px 16px 16px">
+          <div style="border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;justify-content:space-between;align-items:center;gap:8px">
+            <div><strong style="font-size:11px">1. Load Riya's Studio</strong><div class="subtle">6 clients, ₹85k stuck, Udyam ON</div></div>
+            <button type="button" class="table-action" data-demo-step="1">Run</button>
+          </div>
+          <div style="border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;justify-content:space-between;align-items:center;gap:8px">
+            <div><strong style="font-size:11px">2. Inspect MSMED &amp; PDF</strong><div class="subtle">55d overdue + Legal Notice</div></div>
+            <button type="button" class="table-action" data-demo-step="2">Open</button>
+          </div>
+          <div style="border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;justify-content:space-between;align-items:center;gap:8px">
+            <div><strong style="font-size:11px">3. Fast-Forward +7d</strong><div class="subtle">Watch late fees &amp; statuses shift</div></div>
+            <button type="button" class="table-action" data-demo-step="3">+7d</button>
+          </div>
+          <div style="border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;justify-content:space-between;align-items:center;gap:8px">
+            <div><strong style="font-size:11px">4. Run Nudge Engine</strong><div class="subtle">Auto-reminders &amp; WhatsApp</div></div>
+            <button type="button" class="table-action" data-demo-step="4">Nudge</button>
+          </div>
+          <div style="border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;justify-content:space-between;align-items:center;gap:8px">
+            <div><strong style="font-size:11px">5. Open Phone Pay Page</strong><div class="subtle">QR, UPI link &amp; Promise</div></div>
+            <button type="button" class="table-action" data-demo-step="5">Pay</button>
+          </div>
+          <div style="border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;justify-content:space-between;align-items:center;gap:8px">
+            <div><strong style="font-size:11px">6. Confirm Payment</strong><div class="subtle">Verify Money Stuck drops</div></div>
+            <button type="button" class="table-action" data-demo-step="6">Confirm</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="page scroll-section" id="page-overview" data-scroll-page="overview" data-scroll-group="workspace">
       <div class="welcome-row"><div><div class="eyebrow"><span class="live-dot"></span> YOUR CAREER COMMAND CENTER</div><h1>Good morning, <span id="welcomeName">Alex</span> <span class="wave">✦</span></h1><p class="muted">Here’s what’s happening with your opportunities today.</p></div><button class="primary-btn" data-page-link="find-jobs"><i data-lucide="compass"></i> Explore opportunities</button></div>
       <div class="stats-grid">
         <div class="stat-card"><div class="stat-top"><span>Matched opportunities</span><span class="stat-icon purple"><i data-lucide="target"></i></span></div><div class="stat-number" id="matchedStat">06</div><div class="stat-foot"><span class="trend"><i data-lucide="trending-up"></i> +18%</span> vs. last week</div></div>
         <div class="stat-card"><div class="stat-top"><span>Applications sent</span><span class="stat-icon blue"><i data-lucide="send"></i></span></div><div class="stat-number" id="applicationStat">03</div><div class="stat-foot"><span class="trend"><i data-lucide="trending-up"></i> +2</span> this week</div></div>
         <div class="stat-card"><div class="stat-top"><span>Profile strength</span><span class="stat-icon green"><i data-lucide="shield-check"></i></span></div><div class="stat-number"><span id="profileStrengthNum">78</span><span class="small-percent">%</span></div><div class="progress"><span id="profileStrengthBar" style="width:78%"></span></div><div class="stat-foot" id="profileStrengthFoot">Complete your profile details</div></div>
-        <div class="stat-card"><div class="stat-top"><span>Pending invoices</span><span class="stat-icon orange"><i data-lucide="receipt"></i></span></div><div class="stat-number" id="overviewPendingAmount">₹18,500</div><div class="stat-foot" id="overviewPendingFoot"><span class="warning-text">2 invoices</span> awaiting payment</div></div>
+        <div class="stat-card"><div class="stat-top"><span>Pending / Overdue / Recoverable</span><span class="stat-icon orange"><i data-lucide="receipt"></i></span></div><div class="stat-number" id="overviewPendingAmount">₹0</div><div class="stat-foot" id="overviewPendingFoot">Loading invoice summary…</div></div>
       </div>
 
       <div class="content-grid">
@@ -416,29 +509,22 @@
       <div class="table-card"><div class="table-title"><h2>All applications</h2><span class="subtle">Demo data · synced with API when connected</span></div><div class="table-wrap"><table><thead><tr><th>ROLE / COMPANY</th><th>DATE APPLIED</th><th>PLATFORM</th><th>STATUS</th><th></th></tr></thead><tbody id="applicationRows"></tbody></table></div></div>
     </section>
 
-    <section class="page scroll-section has-group-divider" id="page-paynudge" data-scroll-page="paynudge" data-scroll-group="freelancer">
+    <section class="page scroll-section has-group-divider" id="page-resume" data-scroll-page="resume" data-scroll-group="freelancer">
       <div class="group-transition-divider" id="freelancerToolsDivider" aria-hidden="true">
         <span><i data-lucide="sparkles"></i> FREELANCER TOOLS</span>
       </div>
-      <div class="page-title-row"><div><div class="eyebrow">FREELANCER FINANCE</div><h1>PayNudge</h1><p class="muted">Stay on top of invoices and follow up with confidence.</p></div><button class="primary-btn" id="newInvoice"><i data-lucide="plus"></i> Create invoice</button></div>
-      <div class="stats-grid pay-stats"><div class="stat-card"><div class="stat-top"><span>Total recoverable</span><span class="stat-icon purple"><i data-lucide="wallet"></i></span></div><div class="stat-number" id="payRecoverableAmount">₹18,500</div><div class="stat-foot" id="payRecoverableFoot">Across 2 pending invoices</div></div><div class="stat-card"><div class="stat-top"><span>Paid this month</span><span class="stat-icon green"><i data-lucide="check-circle"></i></span></div><div class="stat-number" id="payPaidAmount">₹12,000</div><div class="stat-foot" id="payPaidFoot">1 invoice paid</div></div><div class="stat-card"><div class="stat-top"><span>Overdue</span><span class="stat-icon orange"><i data-lucide="clock"></i></span></div><div class="stat-number" id="payOverdueAmount">₹8,500</div><div class="stat-foot" id="payOverdueFoot"><span class="warning-text">1 invoice</span> needs follow-up</div></div></div>
-      <div class="table-card"><div class="table-title"><div><h2>Recent invoices</h2><span class="subtle">Demo invoice records</span></div></div><div class="table-wrap"><table><thead><tr><th>INVOICE</th><th>CLIENT</th><th>AMOUNT</th><th>DUE DATE</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody id="invoiceRows"></tbody></table></div></div>
-      <div class="pay-note"><i data-lucide="info"></i><div><strong>Prototype mode</strong><p>Invoice creation and reminder drafting are demo interactions. No real messages or payments are sent.</p></div></div>
-    </section>
-
-    <section class="page scroll-section" id="page-resume" data-scroll-page="resume" data-scroll-group="freelancer">
       <div class="page-title-row"><div><div class="eyebrow">AI CAREER ASSISTANT</div><h1>Resume analyzer</h1><p class="muted">Upload a resume or paste text to run an instant ATS &amp; skills analysis.</p></div></div>
       <div class="resume-layout"><div class="upload-card"><div class="upload-art"><i data-lucide="file-up"></i></div><h2>Upload your resume</h2><p>Choose a TXT, PDF, or DOCX file (or paste resume text below) to analyze skills and impact.</p><label class="upload-button">Choose file<input type="file" id="resumeFile" accept=".txt,.md,.pdf,.doc,.docx" hidden></label><div id="fileName" class="file-name">TXT, PDF or DOCX · Max 5 MB</div><textarea id="resumeText" class="resume-textarea" rows="4" placeholder="Or paste your resume text here and click Analyze..."></textarea><button class="secondary-btn analyze-text-btn" id="analyzeResumeBtn"><i data-lucide="sparkles"></i> Analyze resume text</button></div><div class="analysis-card"><div class="section-heading compact"><div><h2>Analysis results</h2><p id="analysisName">Example output for Alex Kumar</p></div><span class="ai-tag" id="analysisProvider"><i data-lucide="sparkles"></i> ATS ready</span></div><div class="analysis-score"><strong id="analysisScore">78</strong><span>/100 resume strength</span></div><div class="analysis-item"><span>Technical skills</span><strong id="analysisSkillsCount">6 detected</strong></div><div class="analysis-item"><span>Projects</span><strong id="analysisProjectsCount">2 detected</strong></div><div class="analysis-item"><span>Suggested improvement</span><strong class="improve" id="analysisImprovement">Add measurable outcomes</strong></div><div class="analysis-item"><span>Additional insights</span><div><div id="analysisCriticalThinking" class="subtle"></div><div id="analysisWeakPoints" class="subtle"></div><div id="analysisFuture" class="subtle"></div></div></div><div class="notice" id="analysisSummary">Upload a resume or paste text above for instant analysis (supports Gemini API when configured).</div></div></div>
     </section>
 
     <section class="page standalone-page" id="page-profile">
       <div class="page-title-row"><div><div class="eyebrow">MAKE IT YOURS</div><h1>My profile</h1><p class="muted">Your skills and preferences power better recommendations.</p></div><button class="primary-btn" id="saveProfile"><i data-lucide="save"></i> Save changes</button></div>
-      <div class="form-card"><div class="form-heading"><div class="avatar large" id="profileAvatar">AK</div><div><h2 id="profileHeadingName">Alex Kumar</h2><p class="muted" id="profileHeadingMeta">B.Tech Computer Science · Data Analyst / Python Developer</p></div></div><div class="form-grid"><label>Full name<input value="Alex Kumar" id="profileName"></label><label>Email address<input value="alex@example.com" type="email" id="profileEmail"></label><label>Education<input value="B.Tech Computer Science" id="profileEducation"></label><label>Preferred role<input value="Data Analyst / Python Developer" id="profileRole"></label><label class="full">Skills (comma separated)<input value="Python, SQL, Data Analysis, Excel, React, Power BI" id="profileSkills"></label><label class="full">About you<textarea rows="4" id="profileAbout">Curious B.Tech student interested in building useful products and solving problems with data and technology.</textarea></label></div><div class="notice">Demo profile: changes sync with the active API session.</div></div>
+      <div class="form-card"><div class="form-heading"><div class="avatar large" id="profileAvatar">AK</div><div><h2 id="profileHeadingName">Alex Kumar</h2><p class="muted" id="profileHeadingMeta">B.Tech Computer Science · Data Analyst / Python Developer</p></div></div><div class="form-grid"><label>Full name<input value="Alex Kumar" id="profileName"></label><label>Email address<input value="alex@example.com" type="email" id="profileEmail"></label><label>Education<input value="B.Tech Computer Science" id="profileEducation"></label><label>Preferred role<input value="Data Analyst / Python Developer" id="profileRole"></label><label class="full">Skills (comma separated)<input value="Python, SQL, Data Analysis, Excel, React, Power BI" id="profileSkills"></label><label class="full">About you<textarea rows="4" id="profileAbout">Curious B.Tech student interested in building useful products and solving problems with data and technology.</textarea></label></div><div class="setting-row" style="margin-top:14px"><div><strong>I have Udyam registration</strong><p>Enables statutory MSMED Act mode (3× RBI bank rate after 45 days &amp; MSMED references in legal notices).</p></div><label class="switch"><input type="checkbox" id="udyamToggle"><span></span></label></div><div class="notice">Demo profile: changes sync with the active API session.</div></div>
     </section>
 
     <section class="page standalone-page" id="page-settings">
       <div class="page-title-row"><div><div class="eyebrow">PREFERENCES</div><h1>Settings</h1><p class="muted">Manage your workspace preferences.</p></div></div>
-      <div class="form-card settings-card"><h2>Notifications</h2><div class="setting-row"><div><strong>Opportunity alerts</strong><p>Get notified about new matching opportunities.</p></div><label class="switch"><input type="checkbox" checked><span></span></label></div><div class="setting-row"><div><strong>Application updates</strong><p>Receive updates when application status changes.</p></div><label class="switch"><input type="checkbox" checked><span></span></label></div><div class="setting-row"><div><strong>Payment reminders</strong><p>Keep track of upcoming and overdue invoices.</p></div><label class="switch"><input type="checkbox"><span></span></label></div><div class="setting-row"><div><strong>PayNudge UPI ID</strong><p>Used to generate scannable UPI QR &amp; payment links.</p></div><input id="upiIdInput" placeholder="yourname@upi" style="border:1px solid var(--line);border-radius:7px;padding:8px 10px;font-size:11px;width:180px"></div></div>
+      <div class="form-card settings-card"><h2>Notifications</h2><div class="setting-row"><div><strong>Opportunity alerts</strong><p>Get notified about new matching opportunities.</p></div><label class="switch"><input type="checkbox" checked><span></span></label></div><div class="setting-row"><div><strong>Application updates</strong><p>Receive updates when application status changes.</p></div><label class="switch"><input type="checkbox" checked><span></span></label></div><div class="setting-row"><div><strong>Payment reminders</strong><p>Keep track of upcoming and overdue invoices.</p></div><label class="switch"><input type="checkbox"><span></span></label></div><div class="setting-row"><div><strong>PayNudge UPI ID</strong><p>Used to generate scannable UPI QR &amp; payment links.</p></div><input id="upiIdInput" placeholder="yourname@upi" style="border:1px solid var(--line);border-radius:7px;padding:8px 10px;font-size:11px;width:180px"></div><div class="setting-row"><div><strong>RBI Bank Rate (% p.a.)</strong><p>Used for MSMED 3× statutory interest (verify against current RBI bank rate).</p></div><input id="bankRateInput" type="number" step="0.1" min="0" value="6.5" style="border:1px solid var(--line);border-radius:7px;padding:8px 10px;font-size:11px;width:120px"></div></div>
     </section>
 
     <footer class="footer"><span>© 2026 WorkSphere</span><span>Built to bring your next opportunity closer <i data-lucide="heart"></i></span></footer>

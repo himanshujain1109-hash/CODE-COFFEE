@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PayNudge · Invoice Payment</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f4f5fb;
+      --card: #ffffff;
+      --line: #e5e7f2;
+      --text: #1b1d2e;
+      --muted: #696d84;
+      --purple: #6352e8;
+      --purple-dark: #4d3cd4;
+      --green: #14965b;
+      --green-bg: #e7f8ef;
+      --amber: #c25e00;
+      --amber-bg: #fff4e5;
+      --blue: #2563eb;
+      --blue-bg: #eff6ff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at top right, #ece9ff 0%, var(--bg) 48%);
+      font-family: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--text);
+      padding: 18px 14px 40px;
+    }
+    .wrap { max-width: 460px; margin: 0 auto; }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-family: "Manrope", sans-serif;
+      font-weight: 800;
+      font-size: 16px;
+      color: var(--text);
+    }
+    .brand-dot {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, var(--purple), #8c7cf7);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-size: 13px;
+      font-weight: 800;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #eef0f8;
+      color: var(--muted);
+    }
+    .pill.overdue { background: var(--amber-bg); color: var(--amber); }
+    .pill.pending { background: #eef2ff; color: var(--purple); }
+    .pill.awaiting { background: var(--blue-bg); color: var(--blue); }
+    .pill.paid { background: var(--green-bg); color: var(--green); }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 20px;
+      box-shadow: 0 12px 32px rgba(27, 29, 46, 0.06);
+      margin-bottom: 14px;
+    }
+    .eyebrow {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--purple);
+      margin-bottom: 4px;
+    }
+    h1 {
+      margin: 0 0 4px;
+      font-family: "Manrope", sans-serif;
+      font-size: 20px;
+      line-height: 1.25;
+    }
+    .sub { margin: 0; font-size: 13px; color: var(--muted); }
+    .amount-box {
+      margin: 16px 0;
+      padding: 16px;
+      border-radius: 14px;
+      background: #f8f8fd;
+      border: 1px solid #e9e7f8;
+    }
+    .row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px;
+      font-size: 13px;
+      margin-bottom: 8px;
+      color: var(--muted);
+    }
+    .row strong { color: var(--text); }
+    .row.total {
+      margin: 12px 0 0;
+      padding-top: 12px;
+      border-top: 1px dashed #d8d9ea;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .row.total strong {
+      font-family: "Manrope", sans-serif;
+      font-size: 22px;
+      color: var(--purple);
+    }
+    .qr-wrap {
+      text-align: center;
+      padding: 14px;
+      border-radius: 14px;
+      border: 1px solid var(--line);
+      background: #fff;
+      margin-bottom: 14px;
+    }
+    .qr-wrap img {
+      width: 190px;
+      height: 190px;
+      border-radius: 10px;
+      display: block;
+      margin: 0 auto 10px;
+    }
+    .upi-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: #f4f4fa;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      cursor: pointer;
+      border: 1px solid var(--line);
+    }
+    .btn {
+      width: 100%;
+      border: 0;
+      border-radius: 12px;
+      padding: 13px 16px;
+      font-size: 14px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+      text-decoration: none;
+      transition: transform 0.12s ease, opacity 0.12s ease;
+    }
+    .btn:active { transform: scale(0.99); }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-primary { background: linear-gradient(135deg, var(--purple), #7b6cf6); color: #fff; margin-bottom: 10px; }
+    .btn-success { background: var(--green-bg); color: var(--green); border: 1px solid #bce8d1; margin-bottom: 10px; }
+    .btn-secondary { background: #fff; color: var(--text); border: 1px solid var(--line); }
+    .promise-box {
+      margin-top: 12px;
+      padding: 14px;
+      border-radius: 12px;
+      background: #fafafe;
+      border: 1px solid var(--line);
+    }
+    .promise-box label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .promise-box input[type="date"] {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      font-size: 14px;
+      margin-bottom: 10px;
+      font-family: inherit;
+    }
+    .notice {
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-size: 13px;
+      line-height: 1.45;
+      margin-bottom: 12px;
+    }
+    .notice.info { background: var(--blue-bg); color: #1d4ed8; border: 1px solid #bfdbfe; }
+    .notice.ok { background: var(--green-bg); color: var(--green); border: 1px solid #bbf7d0; }
+    .notice.err { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+    .footer-links {
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 16px;
+    }
+    .link-btn {
+      background: none;
+      border: 0;
+      color: var(--muted);
+      text-decoration: underline;
+      font-size: 12px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div class="brand"><div class="brand-dot">₹</div><span>PayNudge <span style="font-weight:500;color:var(--muted)">· WorkSphere</span></span></div>
+      <span class="pill" id="statusPill">Loading…</span>
+    </div>
+
+    <div class="card" id="mainCard">
+      <div id="loadingState" class="sub" style="text-align:center;padding:24px 0">Loading invoice details…</div>
+      <div id="invoiceContent" hidden>
+        <div class="eyebrow" id="invoiceNumberLabel">INVOICE</div>
+        <h1 id="freelancerHeading">Invoice</h1>
+        <p class="sub" id="invoiceMeta"></p>
+
+        <div id="bannerBox"></div>
+
+        <div class="amount-box">
+          <div class="row"><span>Client</span><strong id="clientNameVal">—</strong></div>
+          <div class="row"><span>Due date</span><strong id="dueDateVal">—</strong></div>
+          <div class="row" id="overdueRow" hidden><span>Days overdue</span><strong id="daysOverdueVal" style="color:var(--amber)">—</strong></div>
+          <div class="row"><span>Invoice amount</span><strong id="principalVal">₹0</strong></div>
+          <div class="row" id="lateFeeRow" hidden><span id="lateFeeLabel">Late fee</span><strong id="lateFeeVal" style="color:var(--amber)">₹0</strong></div>
+          <div class="row total"><span>Total payable</span><strong id="totalPayableVal">₹0</strong></div>
+        </div>
+
+        <div id="paymentActionsBox">
+          <div class="qr-wrap">
+            <img id="qrImage" src="" alt="Scan UPI QR to pay" />
+            <div>
+              <button type="button" class="upi-chip" id="copyUpiBtn">
+                <span id="upiIdText">UPI ID</span>
+                <span style="color:var(--purple)">Copy</span>
+              </button>
+            </div>
+          </div>
+
+          <a class="btn btn-primary" id="payNowBtn" href="#">Pay now via UPI App</a>
+          <button type="button" class="btn btn-success" id="iHavePaidBtn">I have paid</button>
+          <button type="button" class="btn btn-secondary" id="cantPayBtn">I can't pay today</button>
+
+          <div class="promise-box" id="promiseBox" hidden>
+            <label for="promiseDateInput">Pick a promise-to-pay date (within 14 days)</label>
+            <input type="date" id="promiseDateInput" />
+            <button type="button" class="btn btn-primary" id="submitPromiseBtn" style="margin-bottom:0">Confirm payment date</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer-links">
+      <div>PayNudge · "Tu kaam kar, paise hum maangenge."</div>
+      <div style="margin-top:8px;display:flex;justify-content:center;gap:12px;flex-wrap:wrap">
+        <button type="button" class="link-btn" id="simPayBtn" style="color:var(--purple);font-weight:700">Demo: Simulate client pays</button>
+        <button type="button" class="link-btn" id="optOutBtn">Stop automated payment reminders for this account</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const params = new URLSearchParams(window.location.search);
+      const pathParts = window.location.pathname.split("/").filter(Boolean);
+      const token = params.get("token") || (pathParts[0] === "pay" ? pathParts[1] : pathParts[pathParts.length - 1]);
+
+      const $ = id => document.getElementById(id);
+      let invoiceData = null;
+
+      function setStatusPill(status) {
+        const pill = $("statusPill");
+        pill.textContent = status;
+        pill.className = "pill";
+        const s = String(status).toLowerCase();
+        if (s === "paid") pill.classList.add("paid");
+        else if (s.includes("awaiting")) pill.classList.add("awaiting");
+        else if (s === "overdue") pill.classList.add("overdue");
+        else pill.classList.add("pending");
+      }
+
+      function showBanner(text, kind = "info") {
+        $("bannerBox").innerHTML = `<div class="notice ${kind}" style="margin-top:12px">${text}</div>`;
+      }
+
+      function addDaysIso(baseIso, days) {
+        const dt = new Date(`${baseIso}T00:00:00.000Z`);
+        dt.setUTCDate(dt.getUTCDate() + days);
+        return dt.toISOString().slice(0, 10);
+      }
+
+      function renderInvoice(data) {
+        invoiceData = data;
+        $("loadingState").hidden = true;
+        $("invoiceContent").hidden = false;
+
+        setStatusPill(data.status);
+        $("invoiceNumberLabel").textContent = `${data.invoiceNumber} · ${data.interestMode === "msmed" ? "MSMED Act" : "Contractual"}`;
+        $("freelancerHeading").textContent = `Invoice from ${data.freelancerName}`;
+        $("invoiceMeta").textContent = data.description || "Freelance services invoice";
+        $("clientNameVal").textContent = data.clientName;
+        $("dueDateVal").textContent = data.dueDate;
+        $("principalVal").textContent = `₹${Number(data.amount).toLocaleString("en-IN")}`;
+        $("totalPayableVal").textContent = `₹${Number(data.totalPayable).toLocaleString("en-IN")}`;
+
+        if (data.daysOverdue > 0) {
+          $("overdueRow").hidden = false;
+          $("daysOverdueVal").textContent = `${data.daysOverdue} days overdue`;
+        }
+        if (data.lateFee > 0) {
+          $("lateFeeRow").hidden = false;
+          $("lateFeeLabel").textContent = `Late fee (${data.effectiveRatePerMonth}%/mo)`;
+          $("lateFeeVal").textContent = `+₹${Number(data.lateFee).toLocaleString("en-IN")}`;
+        }
+
+        $("qrImage").src = data.qrDataUrl;
+        $("upiIdText").textContent = data.upiId;
+        $("payNowBtn").href = data.upiLink;
+        $("payNowBtn").textContent = `Pay ₹${Number(data.totalPayable).toLocaleString("en-IN")} now`;
+
+        const minDate = data.simulatedDate;
+        const maxDate = addDaysIso(data.simulatedDate, 14);
+        $("promiseDateInput").min = minDate;
+        $("promiseDateInput").max = maxDate;
+        $("promiseDateInput").value = addDaysIso(data.simulatedDate, 3);
+
+        const lowerStatus = String(data.status).toLowerCase();
+        if (lowerStatus === "paid") {
+          $("paymentActionsBox").hidden = true;
+          showBanner("This invoice has been paid and confirmed. Thank you!", "ok");
+        } else if (lowerStatus.includes("awaiting")) {
+          $("iHavePaidBtn").disabled = true;
+          $("iHavePaidBtn").textContent = "Awaiting freelancer confirmation";
+          $("cantPayBtn").hidden = true;
+          showBanner("Payment submitted — <strong>Awaiting freelancer confirmation</strong>.", "info");
+        } else if (data.promise) {
+          $("cantPayBtn").hidden = true;
+          showBanner(`Payment promise recorded for <strong>${data.promise.promisedDate}</strong>. Automated nudges paused.`, "ok");
+        } else if (data.clientOptedOut) {
+          showBanner("You have opted out of automated payment reminders.", "info");
+        } else if (params.get("optout") === "1") {
+          $("optOutBtn").focus();
+          showBanner("Click the opt-out link below if you want to stop automated reminders.", "info");
+        }
+      }
+
+      async function load() {
+        if (!token) {
+          $("loadingState").textContent = "Invalid payment link.";
+          setStatusPill("Invalid");
+          return;
+        }
+        try {
+          const res = await fetch(`/api/pay/${encodeURIComponent(token)}`, { cache: "no-store" });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Invoice not found");
+          renderInvoice(data);
+        } catch (err) {
+          $("loadingState").textContent = err.message || "Could not load invoice.";
+          setStatusPill("Unavailable");
+        }
+      }
+
+      $("copyUpiBtn").addEventListener("click", async () => {
+        if (!invoiceData?.upiId) return;
+        try {
+          await navigator.clipboard.writeText(invoiceData.upiId);
+          $("copyUpiBtn").lastElementChild.textContent = "Copied!";
+          setTimeout(() => ($("copyUpiBtn").lastElementChild.textContent = "Copy"), 1500);
+        } catch {
+          // ignore
+        }
+      });
+
+      $("cantPayBtn").addEventListener("click", () => {
+        $("promiseBox").hidden = !$("promiseBox").hidden;
+      });
+
+      $("submitPromiseBtn").addEventListener("click", async () => {
+        const promisedDate = $("promiseDateInput").value;
+        if (!promisedDate) return;
+        $("submitPromiseBtn").disabled = true;
+        try {
+          const res = await fetch(`/api/pay/${encodeURIComponent(token)}/promise`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ promisedDate })
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Could not save promise");
+          $("promiseBox").hidden = true;
+          $("cantPayBtn").hidden = true;
+          showBanner(`Promise recorded for <strong>${promisedDate}</strong>. Remaining nudges skipped.`, "ok");
+        } catch (err) {
+          showBanner(err.message, "err");
+        } finally {
+          $("submitPromiseBtn").disabled = false;
+        }
+      });
+
+      $("iHavePaidBtn").addEventListener("click", async () => {
+        $("iHavePaidBtn").disabled = true;
+        try {
+          const res = await fetch(`/api/pay/${encodeURIComponent(token)}/paid`, { method: "POST" });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Could not update status");
+          setStatusPill(data.status || "Awaiting Confirmation");
+          $("iHavePaidBtn").textContent = "Awaiting freelancer confirmation";
+          $("cantPayBtn").hidden = true;
+          $("promiseBox").hidden = true;
+          showBanner("Thank you! Status updated to <strong>Awaiting freelancer confirmation</strong>.", "info");
+        } catch (err) {
+          $("iHavePaidBtn").disabled = false;
+          showBanner(err.message, "err");
+        }
+      });
+
+      $("simPayBtn").addEventListener("click", () => {
+        if (!$("iHavePaidBtn").disabled) $("iHavePaidBtn").click();
+      });
+
+      $("optOutBtn").addEventListener("click", async () => {
+        $("optOutBtn").disabled = true;
+        try {
+          const res = await fetch(`/api/pay/${encodeURIComponent(token)}/opt-out`, { method: "POST" });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Opt-out failed");
+          showBanner("Opt-out saved. Automated reminders have been stopped for your account.", "info");
+        } catch (err) {
+          $("optOutBtn").disabled = false;
+          showBanner(err.message, "err");
+        }
+      });
+
+      load();
+    })();
+  </script>
+</body>
+</html>
