@@ -37,14 +37,17 @@ function isSupabaseConfigured() {
 
 async function supabaseFetch(tablePath, options = {}) {
   const { url, key } = getSupabaseConfig();
+  const headers = {
+    apikey: key,
+    "Content-Type": "application/json",
+    ...(options.headers || {})
+  };
+  if (!key.startsWith("sb_")) {
+    headers.Authorization = `Bearer ${key}`;
+  }
   const res = await fetch(`${url}/rest/v1/${tablePath}`, {
     ...options,
-    headers: {
-      apikey: key,
-      Authorization: `Bearer ${key}`,
-      "Content-Type": "application/json",
-      ...(options.headers || {})
-    },
+    headers,
     signal: AbortSignal.timeout(5000)
   });
   if (!res.ok) {
