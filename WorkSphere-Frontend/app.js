@@ -592,28 +592,52 @@ document.addEventListener("click", async e => {
   if (nudge) {
     const inv = invoices.find(x => x.id === +nudge.dataset.nudge);
     if (!inv) return;
+    const savedUpi = ($("#upiIdInput")?.value || localStorage.getItem("worksphere_upi_id") || "alexkumar@upi").trim();
     let draftText = `Hello ${inv.client}, this is a friendly reminder regarding invoice #WS-${inv.id} for ₹${Number(inv.amount).toLocaleString("en-IN")}, due on ${inv.dueDate}. Please let me know if you need the invoice details again. Thank you.`;
-    let upiLink = `upi://pay?pa=alexkumar@upi&pn=${encodeURIComponent(profile.name || "WorkSphere")}&am=${inv.amount}&cu=INR&tn=${encodeURIComponent(`Invoice WS-${inv.id}`)}`;
+    let upiLink = `upi://pay?pa=${encodeURIComponent(savedUpi)}&pn=${encodeURIComponent(profile.name || "WorkSphere")}&am=${inv.amount}&cu=INR&tn=${encodeURIComponent(`Invoice WS-${inv.id}`)}`;
+    let qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(upiLink)}`;
     if (document.documentElement.dataset.backend === "connected") {
       try {
-        const res = await apiRequest(`/api/invoices/${inv.id}/reminder-draft`, { method: "POST" });
+        const res = await apiRequest(`/api/invoices/${inv.id}/reminder-draft`, {
+          method: "POST",
+          body: JSON.stringify({ upiId: savedUpi })
+        });
         if (res && res.draft) draftText = res.draft;
         if (res && res.upiLink) upiLink = res.upiLink;
+        if (res && res.qrUrl) qrUrl = res.qrUrl;
       } catch (err) {
         console.warn("Backend reminder draft failed", err);
       }
     }
     openModal(
-      "Draft payment reminder",
-      `Review this reminder for #WS-${inv.id} (${inv.client}).`,
-      `<div class="notice">${escapeHtml(draftText)}</div><p class="subtle" style="margin-top:10px;word-break:break-all"><strong>UPI Payment Link:</strong> ${escapeHtml(upiLink)}</p><p class="subtle" style="margin-top:8px">Click Continue to copy the reminder + UPI link to clipboard.</p>`,
+      "Payment reminder & UPI QR",
+      `Review reminder for #WS-${inv.id} (${inv.client}).`,
+      `<div class="notice">${escapeHtml(draftText)}</div>
+      <div style="text-align:center;margin:12px 0"><img src="${escapeHtml(qrUrl)}" alt="UPI QR" style="width:130px;height:130px;border-radius:8px;border:1px solid var(--line);background:#fff;padding:6px"></div>
+      <p class="subtle" style="word-break:break-all"><strong>UPI Link:</strong> ${escapeHtml(upiLink)}</p>
+      <label class="modal-field">Send via Resend Email (optional)<input id="nudgeEmail" type="email" placeholder="client@example.com"></label>`,
       async () => {
+        const toEmail = $("#nudgeEmail")?.value?.trim();
+        if (toEmail && document.documentElement.dataset.backend === "connected") {
+          try {
+            const sendRes = await apiRequest(`/api/invoices/${inv.id}/reminder-draft`, {
+              method: "POST",
+              body: JSON.stringify({ toEmail, upiId: savedUpi })
+            });
+            if (sendRes?.sent) {
+              showToast(`Reminder email sent to ${toEmail}`);
+              return true;
+            }
+          } catch (err) {
+            console.warn("Email send failed", err);
+          }
+        }
         try {
           await navigator.clipboard?.writeText(`${draftText}\n\nPay via UPI: ${upiLink}`);
         } catch {
           // clipboard may be blocked in non-HTTPS contexts
         }
-        showToast("Reminder draft & UPI link copied");
+        showToast(toEmail ? "Copied draft (add RESEND_API_KEY to send emails)" : "Reminder draft & UPI link copied");
         return true;
       }
     );
@@ -638,6 +662,30 @@ $("#globalSearch").addEventListener("keydown", e => {
   }
 });
 
+async function extractResumeFileText(file) {
+  const lower = file.name.toLowerCase();
+  if (lower.endsWith(".pdf") && window.pdfjsLib) {
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+      "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
+    const buf = await file.arrayBuffer();
+    const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
+    let out = "";
+    for (let i = 1; i <= Math.min(pdf.numPages, 6); i++) {
+      const page = await pdf.getPage(i);
+      const tc = await page.getTextContent();
+      out += tc.items.map(it => it.str).join(" ") + "\n";
+    }
+    return out.trim();
+  }
+  if (lower.endsWith(".docx") && window.mammoth) {
+    const buf = await file.arrayBuffer();
+    const res = await window.mammoth.extractRawText({ arrayBuffer: buf });
+    return (res.value || "").trim();
+  }
+  const raw = await file.text();
+  return raw.replace(/[^\x20-\x7E\r\n]/g, " ").replace(/\s+/g, " ").trim();
+}
+
 $("#resumeFile").addEventListener("change", async e => {
   const f = e.target.files[0];
   if (!f) return;
@@ -648,18 +696,24 @@ $("#resumeFile").addEventListener("change", async e => {
   }
   $("#fileName").textContent = f.name;
   try {
-    const raw = await f.text();
-    const readable = raw.replace(/[^\x20-\x7E\r\n]/g, " ").replace(/\s+/g, " ").trim();
-    if (readable.length >= 40) {
+    const readable = await extractResumeFileText(f);
+    if (readable.length >= 25) {
       $("#resumeText").value = readable.slice(0, 6000);
       await runResumeAnalysis(readable, f.name);
     } else {
-      showToast("File selected — paste resume text below for binary PDFs");
+      showToast("Could not extract enough text — paste resume text below");
     }
   } catch {
     showToast("File selected — paste resume text below to analyze");
   }
 });
+
+if ($("#upiIdInput")) {
+  $("#upiIdInput").value = localStorage.getItem("worksphere_upi_id") || "";
+  $("#upiIdInput").addEventListener("input", e => {
+    localStorage.setItem("worksphere_upi_id", e.target.value.trim());
+  });
+}
 
 $("#analyzeResumeBtn").addEventListener("click", () => {
   runResumeAnalysis($("#resumeText").value, $("#fileName").textContent);

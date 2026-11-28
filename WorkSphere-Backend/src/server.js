@@ -146,6 +146,36 @@ async function fetchArbeitnowJobs() {
   });
 }
 
+async function fetchRemoteOkJobs() {
+  const data = await fetchJsonWithTimeout("https://remoteok.com/api");
+  if (!Array.isArray(data)) return [];
+  return data
+    .slice(1, 11)
+    .filter(item => item && item.position && item.company)
+    .map(item => {
+      const company = decodeHtml(item.company) || "Company";
+      const title = decodeHtml(item.position);
+      const hasSalary = item.salary_min && item.salary_max;
+      const salary = hasSalary
+        ? `$${Math.round(Number(item.salary_min) / 1000)}k–$${Math.round(Number(item.salary_max) / 1000)}k / yr`
+        : "Competitive";
+      return {
+        id: `remoteok-${item.id || item.slug}`,
+        title,
+        company,
+        source: "Remote OK",
+        type: normalizeJobType((item.tags || []).join(" ")),
+        location: decodeHtml(item.location) || "Remote · Worldwide",
+        salary,
+        skills: (item.tags || []).slice(0, 3).map(decodeHtml).filter(Boolean),
+        description: decodeHtml(item.description).slice(0, 220),
+        logo: company[0]?.toUpperCase() || "R",
+        tone: pickTone(company),
+        url: item.apply_url || item.url || ""
+      };
+    });
+}
+
 async function fetchAdzunaJobs(preferredRole) {
   const appId = process.env.ADZUNA_APP_ID;
   const appKey = process.env.ADZUNA_APP_KEY;
@@ -191,6 +221,7 @@ async function getAggregatedJobs(forceRefresh = false) {
     fetchJobicyJobs(),
     fetchRemotiveJobs(),
     fetchArbeitnowJobs(),
+    fetchRemoteOkJobs(),
     fetchAdzunaJobs(profile.preferredRole)
   ]);
 
@@ -297,15 +328,54 @@ async function analyzeResumeWithGemini(text, fileName) {
   };
 }
 
+async function analyzeResumeWithGroq(text, fileName) {
+  const apiKey = process.env.GROQ_API_KEY;
+  if (!apiKey) return null;
+
+  const prompt = `Analyze this resume for tech/data/freelance roles and respond ONLY with valid JSON having keys: score (integer 0-100), skillsDetected (array of short skill strings, max 8), projectsCount (integer), improvement (one short actionable sentence), summary (one short sentence).\n\nResume (${fileName}):\n${String(text).slice(0, 6000)}`;
+
+  const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      model: "llama-3.1-8b-instant",
+      response_format: { type: "json_object" },
+      messages: [{ role: "user", content: prompt }]
+    }),
+    signal: AbortSignal.timeout(8000)
+  });
+  if (!res.ok) throw new Error(`Groq HTTP ${res.status}`);
+  const data = await res.json();
+  const rawText = data.choices?.[0]?.message?.content;
+  if (!rawText) throw new Error("Empty Groq response");
+  const parsed = JSON.parse(rawText);
+  return {
+    provider: "Groq Llama API",
+    fileName: fileName || "resume",
+    score: Math.max(0, Math.min(100, Number(parsed.score) || 75)),
+    skillsDetected: Array.isArray(parsed.skillsDetected) ? parsed.skillsDetected.slice(0, 8) : [],
+    projectsCount: Number.isFinite(Number(parsed.projectsCount)) ? Number(parsed.projectsCount) : 2,
+    improvement: String(parsed.improvement || "Add measurable outcomes"),
+    summary: String(parsed.summary || "Resume analyzed with Groq.")
+  };
+}
+
 app.get("/api/health", (_req, res) =>
   res.json({
     ok: true,
     service: "WorkSphere API",
     integrations: {
       database: db.isSupabaseConfigured() ? "Supabase Postgres" : "In-memory (demo)",
-      liveJobs: ["Jobicy", "Remotive", "Arbeitnow", ...(process.env.ADZUNA_APP_ID ? ["Adzuna"] : [])],
-      resumeAI: process.env.GEMINI_API_KEY ? "Gemini API" : "Built-in ATS Analyzer",
-      emailDelivery: process.env.RESEND_API_KEY ? "Resend API" : "Draft only"
+      liveJobs: ["Jobicy", "Remotive", "Arbeitnow", "Remote OK", ...(process.env.ADZUNA_APP_ID ? ["Adzuna"] : [])],
+      resumeAI: process.env.GEMINI_API_KEY
+        ? "Gemini API"
+        : process.env.GROQ_API_KEY
+        ? "Groq Llama API"
+        : "Built-in ATS Analyzer",
+      emailDelivery: process.env.RESEND_API_KEY ? "Resend API" : "Draft + UPI QR"
     }
   })
 );
@@ -400,8 +470,10 @@ app.post("/api/invoices/:id/reminder-draft", async (req, res) => {
   if (!invoice) return res.status(404).json({ error: "Invoice not found" });
   const profile = await db.getProfile();
 
-  const upiId = process.env.WORKSPHERE_UPI_ID || "alexkumar@upi";
+  const customUpi = typeof req.body?.upiId === "string" && req.body.upiId.trim() ? req.body.upiId.trim() : "";
+  const upiId = customUpi || process.env.WORKSPHERE_UPI_ID || "alexkumar@upi";
   const upiLink = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(profile.name || "WorkSphere")}&am=${invoice.amount}&cu=INR&tn=${encodeURIComponent(`Invoice WS-${invoice.id}`)}`;
+  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(upiLink)}`;
   const draft = `Hello ${invoice.client}, this is a friendly reminder regarding invoice #WS-${invoice.id} for ₹${invoice.amount.toLocaleString("en-IN")}, due on ${invoice.dueDate}. Please let me know if you need the invoice details again. Thank you.`;
 
   const recipientEmail = typeof req.body?.toEmail === "string" ? req.body.toEmail.trim() : "";
@@ -422,14 +494,14 @@ app.post("/api/invoices/:id/reminder-draft", async (req, res) => {
         signal: AbortSignal.timeout(5000)
       });
       if (emailRes.ok) {
-        return res.json({ invoiceId: invoice.id, draft, upiLink, sent: true });
+        return res.json({ invoiceId: invoice.id, draft, upiLink, qrUrl, sent: true });
       }
     } catch (err) {
       console.warn("Resend email failed:", err.message);
     }
   }
 
-  res.json({ invoiceId: invoice.id, draft, upiLink, sent: false });
+  res.json({ invoiceId: invoice.id, draft, upiLink, qrUrl, sent: false });
 });
 
 app.post("/api/resume/analyze", async (req, res) => {
@@ -441,7 +513,13 @@ app.post("/api/resume/analyze", async (req, res) => {
     const geminiResult = await analyzeResumeWithGemini(text, fileName);
     if (geminiResult) return res.json(geminiResult);
   } catch (err) {
-    console.warn("Gemini analysis failed, falling back to local analyzer:", err.message);
+    console.warn("Gemini analysis failed, trying Groq:", err.message);
+  }
+  try {
+    const groqResult = await analyzeResumeWithGroq(text, fileName);
+    if (groqResult) return res.json(groqResult);
+  } catch (err) {
+    console.warn("Groq analysis failed, falling back to local analyzer:", err.message);
   }
   const profile = await db.getProfile();
   res.json(analyzeResumeLocally(text, fileName, profile.skills));

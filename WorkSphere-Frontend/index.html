@@ -90,7 +90,7 @@
 
     <section class="page scroll-section" id="page-find-jobs" data-scroll-page="find-jobs" data-scroll-group="workspace">
       <div class="page-title-row"><div><div class="eyebrow">DISCOVER YOUR NEXT MOVE</div><h1>Find opportunities</h1><p class="muted">Explore roles picked for your skills, interests and goals.</p></div><div class="result-label" id="jobsSourceLabel"><span class="live-dot"></span> Live &amp; demo listings</div></div>
-      <div class="filter-bar"><div class="job-search"><i data-lucide="search"></i><input id="jobSearch" placeholder="Job title, skill or company..." /></div><select id="typeFilter"><option value="all">All types</option><option>Internship</option><option>Full-time</option><option>Freelance</option></select><select id="sourceFilter"><option value="all">All platforms</option><option>Jobicy</option><option>Remotive</option><option>Arbeitnow</option><option>Adzuna</option></select><button class="filter-reset" id="resetFilters"><i data-lucide="rotate-ccw"></i> Reset</button></div>
+      <div class="filter-bar"><div class="job-search"><i data-lucide="search"></i><input id="jobSearch" placeholder="Job title, skill or company..." /></div><select id="typeFilter"><option value="all">All types</option><option>Internship</option><option>Full-time</option><option>Freelance</option></select><select id="sourceFilter"><option value="all">All platforms</option><option>Jobicy</option><option>Remotive</option><option>Arbeitnow</option><option>Remote OK</option><option>Adzuna</option></select><button class="filter-reset" id="resetFilters"><i data-lucide="rotate-ccw"></i> Reset</button></div>
       <div class="results-meta"><span id="resultCount">6 opportunities</span><span>Sorted by <strong>Best match</strong> <i data-lucide="chevron-down"></i></span></div>
       <div class="jobs-grid" id="allJobs"></div>
     </section>
@@ -128,7 +128,7 @@
 
     <section class="page standalone-page" id="page-settings">
       <div class="page-title-row"><div><div class="eyebrow">PREFERENCES</div><h1>Settings</h1><p class="muted">Manage your workspace preferences.</p></div></div>
-      <div class="form-card settings-card"><h2>Notifications</h2><div class="setting-row"><div><strong>Opportunity alerts</strong><p>Get notified about new matching opportunities.</p></div><label class="switch"><input type="checkbox" checked><span></span></label></div><div class="setting-row"><div><strong>Application updates</strong><p>Receive updates when application status changes.</p></div><label class="switch"><input type="checkbox" checked><span></span></label></div><div class="setting-row"><div><strong>Payment reminders</strong><p>Keep track of upcoming and overdue invoices.</p></div><label class="switch"><input type="checkbox"><span></span></label></div></div>
+      <div class="form-card settings-card"><h2>Notifications</h2><div class="setting-row"><div><strong>Opportunity alerts</strong><p>Get notified about new matching opportunities.</p></div><label class="switch"><input type="checkbox" checked><span></span></label></div><div class="setting-row"><div><strong>Application updates</strong><p>Receive updates when application status changes.</p></div><label class="switch"><input type="checkbox" checked><span></span></label></div><div class="setting-row"><div><strong>Payment reminders</strong><p>Keep track of upcoming and overdue invoices.</p></div><label class="switch"><input type="checkbox"><span></span></label></div><div class="setting-row"><div><strong>PayNudge UPI ID</strong><p>Used to generate scannable UPI QR &amp; payment links.</p></div><input id="upiIdInput" placeholder="yourname@upi" style="border:1px solid var(--line);border-radius:7px;padding:8px 10px;font-size:11px;width:180px"></div></div>
     </section>
 
     <footer class="footer"><span>© 2026 WorkSphere</span><span>Built to bring your next opportunity closer <i data-lucide="heart"></i></span></footer>
@@ -137,6 +137,8 @@
 
 <div class="toast" id="toast"><i data-lucide="check-circle-2"></i><span id="toastText">Done</span></div>
 <div class="modal-backdrop" id="modalBackdrop"><div class="modal"><button class="modal-close" id="closeModal"><i data-lucide="x"></i></button><div class="modal-icon"><i data-lucide="sparkles"></i></div><h2 id="modalTitle">Create invoice</h2><p id="modalDesc">Add a new invoice to your PayNudge workspace.</p><div id="modalBody"></div><div class="modal-actions"><button class="secondary-btn" id="cancelModal">Cancel</button><button class="primary-btn" id="confirmModal">Continue</button></div></div></div>
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
 <script src="api.js"></script>
 <script src="scroll-spy.js"></script>
 <script src="app.js"></script>
