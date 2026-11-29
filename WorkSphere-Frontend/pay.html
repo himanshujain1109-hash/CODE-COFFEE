@@ -3,31 +3,37 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PayNudge · Invoice Payment</title>
+  <title>Paycheck · Invoice Payment</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg: #f4f5fb;
-      --card: #ffffff;
-      --line: #e5e7f2;
-      --text: #1b1d2e;
-      --muted: #696d84;
-      --purple: #6352e8;
-      --purple-dark: #4d3cd4;
-      --green: #14965b;
-      --green-bg: #e7f8ef;
-      --amber: #c25e00;
-      --amber-bg: #fff4e5;
-      --blue: #2563eb;
-      --blue-bg: #eff6ff;
+      --bg: #071018;
+      --card: linear-gradient(150deg, rgba(26, 50, 65, 0.58), rgba(12, 24, 35, 0.84));
+      --line: rgba(130, 195, 210, 0.18);
+      --text: #eef6f9;
+      --muted: #8fa8b6;
+      --purple: #279696;
+      --purple-light: #5dd2dc;
+      --purple-dark: #1d7580;
+      --green: #6beab9;
+      --green-bg: rgba(59, 211, 156, 0.16);
+      --amber: #f7cb7b;
+      --amber-bg: rgba(242, 182, 87, 0.16);
+      --blue: #8ad0ff;
+      --blue-bg: rgba(66, 148, 214, 0.18);
     }
     * { box-sizing: border-box; }
+    html { color-scheme: dark; background: var(--bg); }
     body {
       margin: 0;
       min-height: 100vh;
-      background: radial-gradient(circle at top right, #ece9ff 0%, var(--bg) 48%);
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(560px 440px at 18% 12%, rgba(39, 150, 150, 0.24), transparent 65%),
+        radial-gradient(620px 480px at 84% 24%, rgba(28, 92, 120, 0.22), transparent 65%),
+        linear-gradient(180deg, #08121b 0%, #060d14 60%, #07111a 100%);
       font-family: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
       color: var(--text);
       padding: 18px 14px 40px;
@@ -52,8 +58,9 @@
       width: 28px;
       height: 28px;
       border-radius: 8px;
-      background: linear-gradient(135deg, var(--purple), #8c7cf7);
-      color: #fff;
+      background: linear-gradient(135deg, #279696, #49c2cc);
+      border: 1px solid rgba(130, 235, 242, 0.38);
+      color: #05171d;
       display: grid;
       place-items: center;
       font-size: 13px;
@@ -67,19 +74,22 @@
       border-radius: 999px;
       font-size: 11px;
       font-weight: 700;
-      background: #eef0f8;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--line);
       color: var(--muted);
     }
-    .pill.overdue { background: var(--amber-bg); color: var(--amber); }
-    .pill.pending { background: #eef2ff; color: var(--purple); }
-    .pill.awaiting { background: var(--blue-bg); color: var(--blue); }
-    .pill.paid { background: var(--green-bg); color: var(--green); }
+    .pill.overdue { background: var(--amber-bg); color: var(--amber); border-color: rgba(247, 203, 123, 0.3); }
+    .pill.pending { background: rgba(39, 150, 150, 0.2); color: var(--purple-light); border-color: rgba(93, 210, 220, 0.32); }
+    .pill.awaiting { background: var(--blue-bg); color: var(--blue); border-color: rgba(138, 208, 255, 0.32); }
+    .pill.paid { background: var(--green-bg); color: var(--green); border-color: rgba(107, 234, 185, 0.3); }
     .card {
       background: var(--card);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
       border: 1px solid var(--line);
       border-radius: 18px;
       padding: 20px;
-      box-shadow: 0 12px 32px rgba(27, 29, 46, 0.06);
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.08);
       margin-bottom: 14px;
     }
     .eyebrow {
@@ -87,7 +97,7 @@
       font-weight: 700;
       letter-spacing: 0.06em;
       text-transform: uppercase;
-      color: var(--purple);
+      color: var(--purple-light);
       margin-bottom: 4px;
     }
     h1 {
@@ -95,14 +105,15 @@
       font-family: "Manrope", sans-serif;
       font-size: 20px;
       line-height: 1.25;
+      color: #f7fbfc;
     }
     .sub { margin: 0; font-size: 13px; color: var(--muted); }
     .amount-box {
       margin: 16px 0;
       padding: 16px;
       border-radius: 14px;
-      background: #f8f8fd;
-      border: 1px solid #e9e7f8;
+      background: rgba(8, 18, 27, 0.62);
+      border: 1px solid var(--line);
     }
     .row {
       display: flex;
@@ -112,12 +123,13 @@
       font-size: 13px;
       margin-bottom: 8px;
       color: var(--muted);
+      font-variant-numeric: tabular-nums;
     }
     .row strong { color: var(--text); }
     .row.total {
       margin: 12px 0 0;
       padding-top: 12px;
-      border-top: 1px dashed #d8d9ea;
+      border-top: 1px dashed rgba(130, 195, 210, 0.25);
       font-size: 15px;
       font-weight: 700;
       color: var(--text);
@@ -125,14 +137,14 @@
     .row.total strong {
       font-family: "Manrope", sans-serif;
       font-size: 22px;
-      color: var(--purple);
+      color: var(--purple-light);
     }
     .qr-wrap {
       text-align: center;
       padding: 14px;
       border-radius: 14px;
       border: 1px solid var(--line);
-      background: #fff;
+      background: rgba(255, 255, 255, 0.04);
       margin-bottom: 14px;
     }
     .qr-wrap img {
@@ -141,6 +153,8 @@
       border-radius: 10px;
       display: block;
       margin: 0 auto 10px;
+      background: #ffffff;
+      padding: 8px;
     }
     .upi-chip {
       display: inline-flex;
@@ -148,7 +162,7 @@
       gap: 8px;
       padding: 6px 12px;
       border-radius: 999px;
-      background: #f4f4fa;
+      background: rgba(8, 18, 27, 0.72);
       font-size: 12px;
       font-weight: 600;
       color: var(--text);
@@ -157,7 +171,7 @@
     }
     .btn {
       width: 100%;
-      border: 0;
+      border: 1px solid transparent;
       border-radius: 12px;
       padding: 13px 16px;
       font-size: 14px;
@@ -169,18 +183,18 @@
       align-items: center;
       gap: 8px;
       text-decoration: none;
-      transition: transform 0.12s ease, opacity 0.12s ease;
+      transition: transform 0.12s ease, opacity 0.12s ease, background-color 0.15s ease;
     }
     .btn:active { transform: scale(0.99); }
     .btn:disabled { opacity: 0.6; cursor: not-allowed; }
-    .btn-primary { background: linear-gradient(135deg, var(--purple), #7b6cf6); color: #fff; margin-bottom: 10px; }
-    .btn-success { background: var(--green-bg); color: var(--green); border: 1px solid #bce8d1; margin-bottom: 10px; }
-    .btn-secondary { background: #fff; color: var(--text); border: 1px solid var(--line); }
+    .btn-primary { background: linear-gradient(135deg, #217c87, #2d9ca8); border-color: rgba(122, 226, 236, 0.32); color: #fff; margin-bottom: 10px; }
+    .btn-success { background: var(--green-bg); color: var(--green); border: 1px solid rgba(107, 234, 185, 0.34); margin-bottom: 10px; }
+    .btn-secondary { background: rgba(255, 255, 255, 0.06); color: var(--text); border: 1px solid var(--line); }
     .promise-box {
       margin-top: 12px;
       padding: 14px;
       border-radius: 12px;
-      background: #fafafe;
+      background: rgba(8, 18, 27, 0.68);
       border: 1px solid var(--line);
     }
     .promise-box label {
@@ -188,6 +202,7 @@
       font-size: 12px;
       font-weight: 700;
       margin-bottom: 6px;
+      color: #c3d7e1;
     }
     .promise-box input[type="date"] {
       width: 100%;
@@ -197,6 +212,8 @@
       font-size: 14px;
       margin-bottom: 10px;
       font-family: inherit;
+      background: rgba(12, 26, 38, 0.9);
+      color: var(--text);
     }
     .notice {
       padding: 12px 14px;
@@ -205,9 +222,9 @@
       line-height: 1.45;
       margin-bottom: 12px;
     }
-    .notice.info { background: var(--blue-bg); color: #1d4ed8; border: 1px solid #bfdbfe; }
-    .notice.ok { background: var(--green-bg); color: var(--green); border: 1px solid #bbf7d0; }
-    .notice.err { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+    .notice.info { background: var(--blue-bg); color: #a7dbff; border: 1px solid rgba(138, 208, 255, 0.3); }
+    .notice.ok { background: var(--green-bg); color: var(--green); border: 1px solid rgba(107, 234, 185, 0.3); }
+    .notice.err { background: rgba(242, 124, 117, 0.16); color: #ffb2ad; border: 1px solid rgba(255, 158, 152, 0.3); }
     .footer-links {
       text-align: center;
       font-size: 12px;
@@ -228,7 +245,7 @@
 <body>
   <div class="wrap">
     <div class="topbar">
-      <div class="brand"><div class="brand-dot">₹</div><span>PayNudge <span style="font-weight:500;color:var(--muted)">· WorkSphere</span></span></div>
+      <div class="brand"><div class="brand-dot">₹</div><span>Paycheck <span style="font-weight:500;color:var(--muted)">· WorkSphere</span></span></div>
       <span class="pill" id="statusPill">Loading…</span>
     </div>
 
@@ -256,7 +273,7 @@
             <div>
               <button type="button" class="upi-chip" id="copyUpiBtn">
                 <span id="upiIdText">UPI ID</span>
-                <span style="color:var(--purple)">Copy</span>
+                <span style="color:var(--purple-light)">Copy</span>
               </button>
             </div>
           </div>
@@ -275,9 +292,9 @@
     </div>
 
     <div class="footer-links">
-      <div>PayNudge · "Tu kaam kar, paise hum maangenge."</div>
+      <div>Paycheck · "Tu kaam kar, paise hum maangenge."</div>
       <div style="margin-top:8px;display:flex;justify-content:center;gap:12px;flex-wrap:wrap">
-        <button type="button" class="link-btn" id="simPayBtn" style="color:var(--purple);font-weight:700">Demo: Simulate client pays</button>
+        <button type="button" class="link-btn" id="simPayBtn" style="color:var(--purple-light);font-weight:700">Demo: Simulate client pays</button>
         <button type="button" class="link-btn" id="optOutBtn">Stop automated payment reminders for this account</button>
       </div>
     </div>

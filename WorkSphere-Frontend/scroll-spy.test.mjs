@@ -41,7 +41,8 @@ test("scroll flow includes workspace and freelancer tools tabs in order, excludi
 test("page metadata reports correct group labels for workspace, freelancer tools, and preferences", () => {
   assert.equal(getPageMeta("overview").groupLabel, "Workspace");
   assert.equal(getPageMeta("applications").group, "workspace");
-  assert.equal(getPageMeta("paynudge").groupLabel, "PayNudge Hero");
+  assert.equal(getPageMeta("paynudge").label, "Paycheck");
+  assert.equal(getPageMeta("paynudge").groupLabel, "Paycheck Hero");
   assert.equal(getPageMeta("resume").group, "freelancer");
   assert.equal(getPageMeta("profile").groupLabel, "Preferences");
   assert.equal(getPageMeta("settings").group, "preferences");

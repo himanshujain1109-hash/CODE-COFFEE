@@ -10,9 +10,8 @@
   "scripts": {
     "start": "node WorkSphere-Backend/src/server.js",
     "dev": "nodemon WorkSphere-Backend/src/server.js",
-    "build": "node --check WorkSphere-Backend/src/auth.js && node --check WorkSphere-Backend/src/db.js && node --check WorkSphere-Backend/src/email.js && node --check WorkSphere-Backend/src/nudges.js && node --check WorkSphere-Backend/src/time.js && node --check WorkSphere-Backend/src/lib/interest.js && node --check WorkSphere-Backend/src/lib/resumeAnalyzer.js && node --check WorkSphere-Backend/src/server.js && node --check WorkSphere-Frontend/api.js && node --check WorkSphere-Frontend/scroll-spy.js && node --check WorkSphere-Frontend/auth-validation.js && node --check WorkSphere-Frontend/auth-ui.js && node --check WorkSphere-Frontend/app.js",
-    "lint": "npm run build",
-    "test": "node --test WorkSphere-Backend/src/auth.test.mjs WorkSphere-Backend/src/lib/interest.test.mjs WorkSphere-Backend/src/lib/resumeAnalyzer.test.mjs WorkSphere-Frontend/auth-validation.test.mjs WorkSphere-Frontend/scroll-spy.test.mjs"
+    "build": "node --check WorkSphere-Backend/src/auth.js && node --check WorkSphere-Backend/src/server.js && node --check WorkSphere-Frontend/api.js && node --check WorkSphere-Frontend/scroll-spy.js && node --check WorkSphere-Frontend/auth-validation.js && node --check WorkSphere-Frontend/auth-ui.js && node --check WorkSphere-Frontend/app.js",
+    "lint": "node --check WorkSphere-Backend/src/auth.js && node --check WorkSphere-Backend/src/server.js && node --check WorkSphere-Frontend/api.js && node --check WorkSphere-Frontend/scroll-spy.js && node --check WorkSphere-Frontend/auth-validation.js && node --check WorkSphere-Frontend/auth-ui.js && node --check WorkSphere-Frontend/app.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

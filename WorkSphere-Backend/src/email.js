@@ -58,7 +58,7 @@ function renderWorkSphereEmailHtml({
   const safeSenderEmail = senderEmail ? ` &lt;${escapeHtml(senderEmail)}&gt;` : "";
   const safeMessageHtml = escapeHtml(message).replace(/\r?\n/g, "<br>");
   const invoiceBadge = invoiceId
-    ? `<div style="display:inline-block;margin-bottom:12px;padding:4px 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:600;">Invoice #WS-${escapeHtml(String(invoiceId))}</div>`
+    ? `<div style="display:inline-block;margin-bottom:12px;padding:4px 10px;border-radius:999px;background:#e6f6f7;color:#1d7580;font-size:12px;font-weight:600;">Invoice #WS-${escapeHtml(String(invoiceId))}</div>`
     : "";
   const upiBlock = upiLink
     ? `<div style="margin-top:20px;padding:14px 16px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;">
@@ -70,9 +70,9 @@ function renderWorkSphereEmailHtml({
   return `<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="UTF-8"><title>${safeSubject}</title></head>
-<body style="margin:0;padding:24px;background:#f4f5fb;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1e293b;">
+<body style="margin:0;padding:24px;background:#071018;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1e293b;">
   <div style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #e2e8f0;">
-    <div style="padding:20px 24px;background:linear-gradient(135deg,#4f46e5,#6d28d9);color:#ffffff;">
+    <div style="padding:20px 24px;background:linear-gradient(135deg,#1d7580,#279696);color:#ffffff;">
       <div style="font-size:18px;font-weight:700;letter-spacing:-0.01em;">WorkSphere</div>
       <div style="font-size:12px;opacity:0.88;margin-top:2px;">Career &amp; Freelance Command Center</div>
     </div>
@@ -182,23 +182,15 @@ async function sendTransactionalEmail(payload, deps = {}) {
       html,
       ...(senderEmail ? { reply_to: senderEmail } : {})
     };
-    let res;
-    try {
-      res = await fetchFn("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${config.resendKey}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify(bodyPayload),
-        signal: AbortSignal.timeout(8000)
-      });
-    } catch (err) {
-      throw new EmailDeliveryError(`Resend request failed: ${err?.message || "Network error"}`, {
-        status: 502,
-        code: "RESEND_NETWORK_ERROR"
-      });
-    }
+    const res = await fetchFn("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${config.resendKey}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(bodyPayload),
+      signal: AbortSignal.timeout(8000)
+    });
     const raw = await res.text();
     let parsed = null;
     try {
@@ -222,9 +214,9 @@ async function sendTransactionalEmail(payload, deps = {}) {
     };
   }
 
+  const nodemailerMod = deps.nodemailer || require("nodemailer");
+  const transporter = nodemailerMod.createTransport(config.smtp);
   try {
-    const nodemailerMod = deps.nodemailer || require("nodemailer");
-    const transporter = nodemailerMod.createTransport(config.smtp);
     const info = await transporter.sendMail({
       from: `"${senderName} via WorkSphere" <${config.from}>`,
       to: toEmail,

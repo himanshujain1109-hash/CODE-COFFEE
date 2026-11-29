@@ -9,9 +9,9 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   const PAGE_META = {
     paynudge: {
-      label: "PayNudge",
+      label: "Paycheck",
       group: "freelancer",
-      groupLabel: "PayNudge Hero",
+      groupLabel: "Paycheck Hero",
       scrollable: true
     },
     overview: {
