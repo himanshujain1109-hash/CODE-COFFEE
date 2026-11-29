@@ -67,7 +67,19 @@ const memClients = [];
 const memNudges = [];
 const memPaymentPromises = [];
 const memInvoiceEvents = [];
-let memAppSettings = { demoOffsetDays: 0, bankRate: 6.5, hasUdyam: false };
+const memNotifications = [];
+const memResumeAnalyses = [];
+let memAppSettings = {
+  demoOffsetDays: 0,
+  bankRate: 6.5,
+  hasUdyam: false,
+  notifyApplicationUpdates: true,
+  notifyInApp: true,
+  notifyEmail: true,
+  notifyWhatsapp: true,
+  notifyEmailAddress: "",
+  notifyWhatsappPhone: ""
+};
 let memProfile = { ...DEFAULT_PROFILE };
 const memUsers = new Map();
 
@@ -576,6 +588,20 @@ async function listInvoiceEvents(invoiceId = null) {
   }));
 }
 
+function mapAppSettingsRow(row) {
+  return {
+    demoOffsetDays: Number(row.demo_offset_days || 0),
+    bankRate: Number(row.bank_rate ?? 6.5),
+    hasUdyam: Boolean(row.has_udyam),
+    notifyApplicationUpdates: row.notify_application_updates ?? true,
+    notifyInApp: row.notify_in_app ?? true,
+    notifyEmail: row.notify_email ?? true,
+    notifyWhatsapp: row.notify_whatsapp ?? true,
+    notifyEmailAddress: row.notify_email_address || "",
+    notifyWhatsappPhone: row.notify_whatsapp_phone || ""
+  };
+}
+
 async function getAppSettings() {
   if (!isSupabaseConfigured()) {
     setDemoOffsetDays(memAppSettings.demoOffsetDays);
@@ -584,11 +610,7 @@ async function getAppSettings() {
   try {
     const rows = await supabaseFetch("app_settings?id=eq.1&limit=1");
     if (rows && rows[0]) {
-      memAppSettings = {
-        demoOffsetDays: Number(rows[0].demo_offset_days || 0),
-        bankRate: Number(rows[0].bank_rate ?? 6.5),
-        hasUdyam: Boolean(rows[0].has_udyam)
-      };
+      memAppSettings = mapAppSettingsRow(rows[0]);
       setDemoOffsetDays(memAppSettings.demoOffsetDays);
     }
     return { ...memAppSettings };
@@ -599,19 +621,58 @@ async function getAppSettings() {
   }
 }
 
-async function updateAppSettings({ demoOffsetDays, bankRate, hasUdyam } = {}) {
+async function updateAppSettings(patch = {}) {
   const current = await getAppSettings();
   const nextOffset =
-    demoOffsetDays !== undefined && Number.isFinite(Number(demoOffsetDays))
-      ? Math.trunc(Number(demoOffsetDays))
+    patch.demoOffsetDays !== undefined && Number.isFinite(Number(patch.demoOffsetDays))
+      ? Math.trunc(Number(patch.demoOffsetDays))
       : current.demoOffsetDays;
   const nextBankRate =
-    bankRate !== undefined && Number.isFinite(Number(bankRate)) && Number(bankRate) >= 0
-      ? Number(bankRate)
+    patch.bankRate !== undefined && Number.isFinite(Number(patch.bankRate)) && Number(patch.bankRate) >= 0
+      ? Number(patch.bankRate)
       : current.bankRate;
-  const nextHasUdyam = typeof hasUdyam === "boolean" ? hasUdyam : Boolean(current.hasUdyam);
+  const nextHasUdyam = typeof patch.hasUdyam === "boolean" ? patch.hasUdyam : Boolean(current.hasUdyam);
+  const nextNotifyAppUpdates =
+    typeof patch.notifyApplicationUpdates === "boolean" ? patch.notifyApplicationUpdates : Boolean(current.notifyApplicationUpdates);
+  const nextNotifyInApp = typeof patch.notifyInApp === "boolean" ? patch.notifyInApp : Boolean(current.notifyInApp);
+  const nextNotifyEmail = typeof patch.notifyEmail === "boolean" ? patch.notifyEmail : Boolean(current.notifyEmail);
+  const nextNotifyWhatsapp =
+    typeof patch.notifyWhatsapp === "boolean" ? patch.notifyWhatsapp : Boolean(current.notifyWhatsapp);
 
-  memAppSettings = { demoOffsetDays: nextOffset, bankRate: nextBankRate, hasUdyam: nextHasUdyam };
+  let nextEmailAddr = current.notifyEmailAddress || "";
+  if (typeof patch.notifyEmailAddress === "string") {
+    const trimmed = patch.notifyEmailAddress.trim().toLowerCase();
+    if (trimmed && (!EMAIL_RE.test(trimmed) || trimmed.length > 160)) {
+      throw new DatabaseError("Please enter a valid notification email address.", 400);
+    }
+    nextEmailAddr = trimmed;
+  }
+
+  let nextWhatsappPhone = current.notifyWhatsappPhone || "";
+  if (typeof patch.notifyWhatsappPhone === "string") {
+    const rawPh = patch.notifyWhatsappPhone.trim();
+    if (rawPh) {
+      const match = rawPh.replace(/[\s()-]/g, "").match(INDIAN_PHONE_RE);
+      if (!match) {
+        throw new DatabaseError("Enter a valid 10-digit Indian WhatsApp number (e.g. +91 9876543210).", 400);
+      }
+      nextWhatsappPhone = `+91${match[1]}`;
+    } else {
+      nextWhatsappPhone = "";
+    }
+  }
+
+  memAppSettings = {
+    demoOffsetDays: nextOffset,
+    bankRate: nextBankRate,
+    hasUdyam: nextHasUdyam,
+    notifyApplicationUpdates: nextNotifyAppUpdates,
+    notifyInApp: nextNotifyInApp,
+    notifyEmail: nextNotifyEmail,
+    notifyWhatsapp: nextNotifyWhatsapp,
+    notifyEmailAddress: nextEmailAddr,
+    notifyWhatsappPhone: nextWhatsappPhone
+  };
   setDemoOffsetDays(nextOffset);
 
   if (!isSupabaseConfigured()) return { ...memAppSettings };
@@ -624,21 +685,190 @@ async function updateAppSettings({ demoOffsetDays, bankRate, hasUdyam } = {}) {
         demo_offset_days: nextOffset,
         bank_rate: nextBankRate,
         has_udyam: nextHasUdyam,
+        notify_application_updates: nextNotifyAppUpdates,
+        notify_in_app: nextNotifyInApp,
+        notify_email: nextNotifyEmail,
+        notify_whatsapp: nextNotifyWhatsapp,
+        notify_email_address: nextEmailAddr,
+        notify_whatsapp_phone: nextWhatsappPhone,
         updated_at: new Date().toISOString()
       })
     });
     if (rows && rows[0]) {
-      memAppSettings = {
-        demoOffsetDays: Number(rows[0].demo_offset_days || 0),
-        bankRate: Number(rows[0].bank_rate ?? 6.5),
-        hasUdyam: Boolean(rows[0].has_udyam)
-      };
+      memAppSettings = mapAppSettingsRow(rows[0]);
       setDemoOffsetDays(memAppSettings.demoOffsetDays);
     }
   } catch (err) {
     console.warn("Supabase app_settings save failed:", err.message);
   }
   return { ...memAppSettings };
+}
+
+async function createNotification(type, title, body = "", link = "paynudge", meta = {}, userId = "default") {
+  const createdAt = getNow().toISOString();
+  if (!isSupabaseConfigured()) {
+    const item = {
+      id: memNotifications.length ? Math.max(...memNotifications.map(n => n.id)) + 1 : 1,
+      userId,
+      type,
+      title,
+      body,
+      link,
+      meta,
+      read: false,
+      createdAt
+    };
+    memNotifications.unshift(item);
+    return item;
+  }
+  try {
+    const inserted = await supabaseFetch("notifications", {
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({
+        user_id: userId,
+        type,
+        title,
+        body,
+        link,
+        meta,
+        read: false,
+        created_at: createdAt
+      })
+    });
+    const r = inserted?.[0];
+    return r
+      ? {
+          id: Number(r.id),
+          userId: r.user_id,
+          type: r.type,
+          title: r.title,
+          body: r.body,
+          link: r.link,
+          meta: r.meta || {},
+          read: Boolean(r.read),
+          createdAt: r.created_at
+        }
+      : null;
+  } catch (err) {
+    console.warn("Supabase notification insert failed:", err.message);
+    return null;
+  }
+}
+
+async function listNotifications({ limit = 20 } = {}) {
+  if (!isSupabaseConfigured()) {
+    return memNotifications.slice(0, limit);
+  }
+  try {
+    const rows = await supabaseFetch(`notifications?select=*&order=created_at.desc,id.desc&limit=${Number(limit)}`);
+    return (rows || []).map(r => ({
+      id: Number(r.id),
+      userId: r.user_id,
+      type: r.type,
+      title: r.title,
+      body: r.body,
+      link: r.link,
+      meta: r.meta || {},
+      read: Boolean(r.read),
+      createdAt: r.created_at
+    }));
+  } catch (err) {
+    console.warn("Supabase notifications read failed:", err.message);
+    return memNotifications.slice(0, limit);
+  }
+}
+
+async function markNotificationRead(id) {
+  const numId = Number(id);
+  if (!isSupabaseConfigured()) {
+    const item = memNotifications.find(n => n.id === numId);
+    if (!item) return null;
+    item.read = true;
+    return item;
+  }
+  const updated = await supabaseFetch(`notifications?id=eq.${numId}`, {
+    method: "PATCH",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify({ read: true })
+  });
+  return updated?.[0] ? { ...updated[0], id: Number(updated[0].id), read: Boolean(updated[0].read) } : null;
+}
+
+async function markAllNotificationsRead() {
+  if (!isSupabaseConfigured()) {
+    memNotifications.forEach(n => { n.read = true; });
+    return true;
+  }
+  await supabaseFetch("notifications?read=eq.false", {
+    method: "PATCH",
+    body: JSON.stringify({ read: true })
+  });
+  return true;
+}
+
+async function saveResumeAnalysis({ userId = "default", candidateName = "", targetRole = "", score = 0, analysis = {} }) {
+  const createdAt = getNow().toISOString();
+  if (!isSupabaseConfigured()) {
+    const item = {
+      id: memResumeAnalyses.length + 1,
+      userId,
+      candidateName,
+      targetRole,
+      score: Number(score) || 0,
+      analysis,
+      createdAt
+    };
+    memResumeAnalyses.unshift(item);
+    return item;
+  }
+  const inserted = await supabaseFetch("resume_analyses", {
+    method: "POST",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify({
+      user_id: userId,
+      candidate_name: candidateName,
+      target_role: targetRole,
+      score: Number(score) || 0,
+      analysis,
+      created_at: createdAt
+    })
+  });
+  const r = inserted?.[0];
+  return r
+    ? {
+        id: Number(r.id),
+        userId: r.user_id,
+        candidateName: r.candidate_name,
+        targetRole: r.target_role,
+        score: Number(r.score),
+        analysis: r.analysis || {},
+        createdAt: r.created_at
+      }
+    : null;
+}
+
+async function listResumeAnalyses(userId = "default") {
+  if (!isSupabaseConfigured()) {
+    return memResumeAnalyses.filter(r => r.userId === userId);
+  }
+  try {
+    const rows = await supabaseFetch(
+      `resume_analyses?user_id=eq.${encodeURIComponent(userId)}&order=created_at.desc&limit=10`
+    );
+    return (rows || []).map(r => ({
+      id: Number(r.id),
+      userId: r.user_id,
+      candidateName: r.candidate_name,
+      targetRole: r.target_role,
+      score: Number(r.score),
+      analysis: r.analysis || {},
+      createdAt: r.created_at
+    }));
+  } catch (err) {
+    console.warn("Supabase resume_analyses read failed:", err.message);
+    return memResumeAnalyses.filter(r => r.userId === userId);
+  }
 }
 
 async function listInvoices() {
@@ -1301,6 +1531,12 @@ module.exports = {
   logInvoiceEvent,
   getAppSettings,
   updateAppSettings,
+  createNotification,
+  listNotifications,
+  markNotificationRead,
+  markAllNotificationsRead,
+  saveResumeAnalysis,
+  listResumeAnalyses,
   seedRiyaDemoData,
   getProfile,
   updateProfile,

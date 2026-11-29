@@ -112,6 +112,13 @@ async function processBrokenPromises({ settings, invoiceMap, clientMap }) {
 
     await db.updatePaymentPromiseOutcome(promise.id, "broken");
     await db.logInvoiceEvent(inv.id, "promise_broken", { promisedDate: promise.promisedDate });
+    await db.createNotification(
+      "promise_broken",
+      `Promised payment missed: ${inv.invoiceNumber || "WS-" + inv.id}`,
+      `${inv.client} missed the promised date (${promise.promisedDate}).`,
+      "paynudge",
+      { invoiceId: inv.id }
+    );
     brokenCount += 1;
 
     const client = inv.clientId ? clientMap.get(inv.clientId) : null;
@@ -243,12 +250,23 @@ async function runDueNudges({ baseUrl = "" } = {}) {
       channel: finalChannel
     });
 
+    const waUrl = buildWhatsAppUrl(client?.phone || "", body);
+    if (finalStatus !== "failed") {
+      await db.createNotification(
+        "nudge_sent",
+        `Nudge ${finalChannel === "simulated" ? "sent (simulated)" : "sent"} · ${inv.invoiceNumber || "WS-" + inv.id}`,
+        `${nudge.tone} reminder to ${inv.client}`,
+        "paynudge",
+        { invoiceId: inv.id, waUrl }
+      );
+    }
+
     summary.items.push({
       id: nudge.id,
       invoiceId: inv.id,
       tone: nudge.tone,
       status: finalChannel === "simulated" ? "sent (simulated)" : finalStatus,
-      waUrl: buildWhatsAppUrl(client?.phone || "", body)
+      waUrl
     });
   }
 

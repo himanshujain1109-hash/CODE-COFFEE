@@ -326,8 +326,24 @@
       <button class="mobile-menu" id="mobileMenu" aria-label="Toggle navigation menu"><i data-lucide="menu"></i></button>
       <div class="breadcrumb"><span id="crumbGroup">PayNudge Hero</span> <i data-lucide="chevron-right"></i> <strong id="crumb">PayNudge</strong><span class="backend-status" id="backendStatus">Checking backend…</span></div>
       <div class="top-actions">
-        <div class="search-global"><i data-lucide="search"></i><input id="globalSearch" placeholder="Search anything..." aria-label="Search opportunities" /></div>
-        <button class="icon-btn" title="Notifications" aria-label="Notifications" id="notifyBtn"><i data-lucide="bell"></i><span class="notification-dot"></span></button>
+        <div class="search-global" style="position:relative">
+          <i data-lucide="search"></i>
+          <input id="globalSearch" placeholder="Search invoices, clients, jobs..." aria-label="Search jobs, applications, invoices and clients" />
+          <div id="globalSearchResults" class="search-dropdown" hidden></div>
+        </div>
+        <div class="notif-wrap" id="notifWrap" style="position:relative">
+          <button class="icon-btn" title="Notifications" aria-label="Notifications" aria-haspopup="true" aria-expanded="false" aria-controls="notifDropdown" id="notifyBtn">
+            <i data-lucide="bell"></i>
+            <span class="notif-badge" id="notifBadge" hidden>0</span>
+          </button>
+          <div class="notif-dropdown" id="notifDropdown" role="region" aria-label="Notification centre" hidden>
+            <div class="notif-header">
+              <strong>Notifications</strong>
+              <button type="button" class="text-btn" id="notifMarkAllBtn" style="font-size:10px">Mark all as read</button>
+            </div>
+            <div class="notif-list" id="notifList"></div>
+          </div>
+        </div>
         <div class="avatar-menu-wrap" id="avatarMenuWrap">
           <button
             type="button"
@@ -513,8 +529,63 @@
       <div class="group-transition-divider" id="freelancerToolsDivider" aria-hidden="true">
         <span><i data-lucide="sparkles"></i> FREELANCER TOOLS</span>
       </div>
-      <div class="page-title-row"><div><div class="eyebrow">AI CAREER ASSISTANT</div><h1>Resume analyzer</h1><p class="muted">Upload a resume or paste text to run an instant ATS &amp; skills analysis.</p></div></div>
-      <div class="resume-layout"><div class="upload-card"><div class="upload-art"><i data-lucide="file-up"></i></div><h2>Upload your resume</h2><p>Choose a TXT, PDF, or DOCX file (or paste resume text below) to analyze skills and impact.</p><label class="upload-button">Choose file<input type="file" id="resumeFile" accept=".txt,.md,.pdf,.doc,.docx" hidden></label><div id="fileName" class="file-name">TXT, PDF or DOCX · Max 5 MB</div><textarea id="resumeText" class="resume-textarea" rows="4" placeholder="Or paste your resume text here and click Analyze..."></textarea><button class="secondary-btn analyze-text-btn" id="analyzeResumeBtn"><i data-lucide="sparkles"></i> Analyze resume text</button></div><div class="analysis-card"><div class="section-heading compact"><div><h2>Analysis results</h2><p id="analysisName">Example output for Alex Kumar</p></div><span class="ai-tag" id="analysisProvider"><i data-lucide="sparkles"></i> ATS ready</span></div><div class="analysis-score"><strong id="analysisScore">78</strong><span>/100 resume strength</span></div><div class="analysis-item"><span>Technical skills</span><strong id="analysisSkillsCount">6 detected</strong></div><div class="analysis-item"><span>Projects</span><strong id="analysisProjectsCount">2 detected</strong></div><div class="analysis-item"><span>Suggested improvement</span><strong class="improve" id="analysisImprovement">Add measurable outcomes</strong></div><div class="analysis-item"><span>Additional insights</span><div><div id="analysisCriticalThinking" class="subtle"></div><div id="analysisWeakPoints" class="subtle"></div><div id="analysisFuture" class="subtle"></div></div></div><div class="notice" id="analysisSummary">Upload a resume or paste text above for instant analysis (supports Gemini API when configured).</div></div></div>
+      <div class="page-title-row"><div><div class="eyebrow">AI CAREER ASSISTANT</div><h1>Resume analyzer</h1><p class="muted">Upload a TXT, PDF, or DOCX resume or paste text for deterministic ATS &amp; job match scoring.</p></div></div>
+      <div class="resume-layout">
+        <div class="upload-card">
+          <div class="upload-art"><i data-lucide="file-up"></i></div>
+          <h2>Upload your resume</h2>
+          <p>TXT, PDF, or DOCX (max 5 MB), plus optional job description matching.</p>
+          <label class="upload-button">Choose file<input type="file" id="resumeFile" accept=".txt,.md,.pdf,.doc,.docx" hidden></label>
+          <div id="fileName" class="file-name">No file selected · Max 5 MB</div>
+          <textarea id="resumeText" class="resume-textarea" rows="5" placeholder="Or paste your resume text here..."></textarea>
+          <textarea id="resumeJobDesc" class="resume-textarea" rows="3" placeholder="Paste target job description (optional) for keyword match %..."></textarea>
+          <div class="action-group" style="margin-top:10px;justify-content:center;flex-wrap:wrap">
+            <button class="primary-btn" id="analyzeResumeBtn" type="button"><i data-lucide="sparkles"></i> Analyze resume</button>
+            <button class="secondary-btn" id="reanalyzeResumeBtn" type="button" hidden><i data-lucide="rotate-cw"></i> Re-analyze</button>
+          </div>
+        </div>
+        <div class="analysis-card">
+          <div class="section-heading compact">
+            <div><h2>Analysis results</h2><p id="analysisName">Ready for your resume</p></div>
+            <span class="ai-tag" id="analysisProvider"><i data-lucide="sparkles"></i> Deterministic ATS</span>
+          </div>
+          <div id="analysisEmptyState" class="notice" style="margin-top:12px">
+            Upload a TXT/PDF/DOCX file or paste your resume on the left to see your real ATS score, categorized skills, outcome metrics, and prioritized fixes.
+          </div>
+          <div id="analysisResultsBody" hidden>
+            <div style="display:flex;align-items:center;gap:14px;margin:10px 0 14px">
+              <div class="score-ring" id="analysisScoreRing" style="width:68px;height:68px"><div><strong id="analysisScore">—</strong><span>/100</span></div></div>
+              <div>
+                <div style="display:flex;align-items:center;gap:8px">
+                  <strong id="analysisLabel" style="font-size:15px">—</strong>
+                  <span class="subtle" id="analysisSkillsCount">0 skills</span>
+                  <span class="subtle" id="analysisProjectsCount">0 projects</span>
+                </div>
+                <p class="subtle" id="analysisSummary" style="margin:4px 0 0"></p>
+              </div>
+            </div>
+            <div id="analysisBreakdown" style="display:grid;gap:6px;margin-bottom:12px"></div>
+            <div id="analysisSkillChips" style="margin-bottom:10px"></div>
+            <details class="collapsible-section" open>
+              <summary>Top 5 Prioritized Improvements &amp; Weak Bullets</summary>
+              <div id="analysisImprovements" style="margin-top:8px"></div>
+              <div id="analysisWeakBullets" style="margin-top:8px"></div>
+            </details>
+            <details class="collapsible-section">
+              <summary>Strengths, Missing Sections &amp; ATS Checks</summary>
+              <div id="analysisStrengths" style="margin-top:8px"></div>
+              <div id="analysisAtsChecks" style="margin-top:8px"></div>
+            </details>
+            <div id="analysisJdMatch" style="margin-top:10px"></div>
+            <div id="analysisFreelanceTip" style="margin-top:10px"></div>
+            <div class="action-group" style="margin-top:12px;flex-wrap:wrap">
+              <button type="button" class="secondary-btn" id="enhanceResumeBtn" hidden><i data-lucide="wand-2"></i> Enhance with AI</button>
+              <button type="button" class="primary-btn" id="saveResumeAnalysisBtn"><i data-lucide="bookmark-check"></i> Save analysis</button>
+            </div>
+            <div id="analysisAiOutput" style="margin-top:10px"></div>
+          </div>
+        </div>
+      </div>
     </section>
 
     <section class="page standalone-page" id="page-profile">
@@ -524,7 +595,17 @@
 
     <section class="page standalone-page" id="page-settings">
       <div class="page-title-row"><div><div class="eyebrow">PREFERENCES</div><h1>Settings</h1><p class="muted">Manage your workspace preferences.</p></div></div>
-      <div class="form-card settings-card"><h2>Notifications</h2><div class="setting-row"><div><strong>Opportunity alerts</strong><p>Get notified about new matching opportunities.</p></div><label class="switch"><input type="checkbox" checked><span></span></label></div><div class="setting-row"><div><strong>Application updates</strong><p>Receive updates when application status changes.</p></div><label class="switch"><input type="checkbox" checked><span></span></label></div><div class="setting-row"><div><strong>Payment reminders</strong><p>Keep track of upcoming and overdue invoices.</p></div><label class="switch"><input type="checkbox"><span></span></label></div><div class="setting-row"><div><strong>PayNudge UPI ID</strong><p>Used to generate scannable UPI QR &amp; payment links.</p></div><input id="upiIdInput" placeholder="yourname@upi" style="border:1px solid var(--line);border-radius:7px;padding:8px 10px;font-size:11px;width:180px"></div><div class="setting-row"><div><strong>RBI Bank Rate (% p.a.)</strong><p>Used for MSMED 3× statutory interest (verify against current RBI bank rate).</p></div><input id="bankRateInput" type="number" step="0.1" min="0" value="6.5" style="border:1px solid var(--line);border-radius:7px;padding:8px 10px;font-size:11px;width:120px"></div></div>
+      <div class="form-card settings-card"><h2>Notifications &amp; PayNudge Settings</h2>
+        <div class="setting-row"><div><strong>Application updates</strong><p>Trigger Email &amp; WhatsApp alerts when application status changes (in-app always stays on).</p></div><label class="switch"><input type="checkbox" id="notifyAppUpdatesToggle" checked><span></span></label></div>
+        <div class="setting-row"><div><strong>In-app notifications</strong><p>Show alerts in the top-right Notification Centre bell.</p></div><label class="switch"><input type="checkbox" id="notifyInAppToggle" checked><span></span></label></div>
+        <div class="setting-row"><div><strong>Email alerts</strong><p>Send status alert emails via Gmail SMTP when configured.</p></div><label class="switch"><input type="checkbox" id="notifyEmailToggle" checked><span></span></label></div>
+        <div class="setting-row"><div><strong>WhatsApp alert link</strong><p>Include one-click Open in WhatsApp link in status notifications.</p></div><label class="switch"><input type="checkbox" id="notifyWhatsappToggle" checked><span></span></label></div>
+        <div class="setting-row"><div><strong>SMS alerts <span class="subtle">(coming soon)</span></strong><p>Direct SMS alerts are not enabled in this zero-cost build.</p></div><label class="switch"><input type="checkbox" disabled><span></span></label></div>
+        <div class="setting-row"><div><strong>Notification email</strong><p>Recipient email address for application status alerts.</p></div><input id="notifyEmailInput" type="email" placeholder="you@example.com" style="border:1px solid var(--line);border-radius:7px;padding:8px 10px;font-size:11px;width:200px"></div>
+        <div class="setting-row"><div><strong>WhatsApp number (+91)</strong><p>Your Indian mobile number for wa.me status links.</p></div><input id="notifyWhatsappInput" placeholder="+91 9876543210" style="border:1px solid var(--line);border-radius:7px;padding:8px 10px;font-size:11px;width:180px"></div>
+        <div class="setting-row"><div><strong>PayNudge UPI ID</strong><p>Used to generate scannable UPI QR &amp; payment links.</p></div><input id="upiIdInput" placeholder="riya.designs@upi" style="border:1px solid var(--line);border-radius:7px;padding:8px 10px;font-size:11px;width:180px"></div>
+        <div class="setting-row"><div><strong>RBI Bank Rate (% p.a.)</strong><p>Used for MSMED 3× statutory interest (verify against current RBI bank rate).</p></div><input id="bankRateInput" type="number" step="0.1" min="0" value="6.5" style="border:1px solid var(--line);border-radius:7px;padding:8px 10px;font-size:11px;width:120px"></div>
+      </div>
     </section>
 
     <footer class="footer"><span>© 2026 WorkSphere</span><span>Built to bring your next opportunity closer <i data-lucide="heart"></i></span></footer>

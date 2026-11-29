@@ -5,6 +5,7 @@ const express = require("express");
 const cors = require("cors");
 const db = require("./db");
 const { computeClientReliability } = require("./lib/interest");
+const { analyzeResume, enhanceBulletsWithGemini } = require("./lib/resumeAnalyzer");
 const { computeInvoiceMetrics, daysBetweenDates, getDemoOffsetDays, getNow, toIsoDate } = require("./time");
 const { buildWhatsAppUrl, renderNudgeMessage, rewriteNudgeWithGemini, runDueNudges } = require("./nudges");
 const {
@@ -553,14 +554,13 @@ app.get("/api/health", async (_req, res) => {
     simulatedNow: now.toISOString(),
     simulatedDate: toIsoDate(now),
     demoOffsetDays: settings.demoOffsetDays,
+    geminiAvailable: Boolean(process.env.GEMINI_API_KEY),
     integrations: {
       database: db.isSupabaseConfigured() ? "Supabase Postgres" : "In-memory (demo)",
       liveJobs: ["Jobicy", "Remotive", "Arbeitnow", "Remote OK", "Himalayas", ...(process.env.ADZUNA_APP_ID ? ["Adzuna"] : [])],
       resumeAI: process.env.GEMINI_API_KEY
-        ? "Gemini API"
-        : process.env.GROQ_API_KEY
-        ? "Groq Llama API"
-        : "Built-in ATS Analyzer",
+        ? "Gemini API + Deterministic ATS"
+        : "Deterministic ATS Engine",
       emailDelivery: emailCfg.configured ? emailCfg.provider : "Not configured"
     }
   });
@@ -570,25 +570,44 @@ app.get("/api/app-settings", async (_req, res) => {
   const settings = await db.getAppSettings();
   const now = getNow();
   res.json({
-    demoOffsetDays: settings.demoOffsetDays,
-    bankRate: settings.bankRate,
-    hasUdyam: Boolean(settings.hasUdyam),
+    ...settings,
     simulatedNow: now.toISOString(),
     simulatedDate: toIsoDate(now)
   });
 });
 
 app.patch("/api/app-settings", async (req, res) => {
-  const { demoOffsetDays, bankRate, hasUdyam } = req.body || {};
-  const settings = await db.updateAppSettings({ demoOffsetDays, bankRate, hasUdyam });
-  const now = getNow();
-  res.json({
-    demoOffsetDays: settings.demoOffsetDays,
-    bankRate: settings.bankRate,
-    hasUdyam: Boolean(settings.hasUdyam),
-    simulatedNow: now.toISOString(),
-    simulatedDate: toIsoDate(now)
-  });
+  try {
+    const settings = await db.updateAppSettings(req.body || {});
+    const now = getNow();
+    res.json({
+      ...settings,
+      simulatedNow: now.toISOString(),
+      simulatedDate: toIsoDate(now)
+    });
+  } catch (err) {
+    if (err?.code === "DB_ERROR") {
+      return res.status(err.status || 400).json({ error: err.message });
+    }
+    res.status(500).json({ error: "Could not save settings." });
+  }
+});
+
+app.get("/api/notifications", async (_req, res) => {
+  const items = await db.listNotifications({ limit: 20 });
+  const unreadCount = items.filter(n => !n.read).length;
+  res.json({ items, unreadCount });
+});
+
+app.patch("/api/notifications/:id/read", async (req, res) => {
+  const updated = await db.markNotificationRead(req.params.id);
+  if (!updated) return res.status(404).json({ error: "Notification not found" });
+  res.json(updated);
+});
+
+app.post("/api/notifications/read-all", async (_req, res) => {
+  await db.markAllNotificationsRead();
+  res.json({ ok: true });
 });
 
 app.get("/api/jobs", async (req, res) => {
@@ -637,11 +656,64 @@ app.post("/api/applications", async (req, res) => {
   res.status(result.created ? 201 : 200).json(result.item);
 });
 app.patch("/api/applications/:id", async (req, res) => {
-  const allowed = ["Submitted", "In review", "Interview", "Offer", "Rejected"];
+  const allowed = ["Applied", "Submitted", "In review", "Interview", "Offer", "Rejected"];
   if (!allowed.includes(req.body?.status)) return res.status(400).json({ error: "Invalid status" });
+
+  const allApps = await db.listApplications();
+  const existingApp = allApps.find(a => String(a.id) === String(req.params.id));
+  const oldStatus = existingApp?.status || "Submitted";
+
   const updated = await db.updateApplicationStatus(req.params.id, req.body.status);
   if (!updated) return res.status(404).json({ error: "Application not found" });
-  res.json(updated);
+
+  const [settings, profile] = await Promise.all([db.getAppSettings(), db.getProfile()]);
+  const newStatus = updated.status;
+  const title = `Application updated: ${updated.title}`;
+  const summaryBody = `${updated.company} moved from ${oldStatus} to ${newStatus}.`;
+  const channelsFired = ["in-app"];
+
+  let emailMode = "skipped";
+  let emailPreview = "";
+  let waUrl = "";
+
+  if (settings.notifyApplicationUpdates) {
+    const targetEmail = settings.notifyEmailAddress || req.authUser?.email || profile?.email || "";
+    const subject = `WorkSphere Alert: ${updated.title} at ${updated.company} (${newStatus})`;
+    const msgText = `Hi ${profile?.name || "there"}, your application for ${updated.title} at ${updated.company} changed status from "${oldStatus}" to "${newStatus}".`;
+
+    if (settings.notifyEmail && targetEmail) {
+      try {
+        await sendTransactionalEmail({
+          toEmail: targetEmail,
+          subject,
+          message: msgText,
+          senderName: "WorkSphere Alerts",
+          senderEmail: targetEmail
+        });
+        emailMode = "sent";
+        channelsFired.push("email");
+      } catch {
+        emailMode = "simulated";
+        emailPreview = `[Simulated Email to ${targetEmail}] ${subject}: ${msgText}`;
+        channelsFired.push("email (simulated)");
+      }
+    }
+
+    if (settings.notifyWhatsapp && settings.notifyWhatsappPhone) {
+      waUrl = buildWhatsAppUrl(settings.notifyWhatsappPhone, msgText);
+      channelsFired.push("whatsapp");
+    }
+  }
+
+  const notification = await db.createNotification(
+    "application_status",
+    title,
+    emailPreview ? `${summaryBody} ${emailPreview}` : summaryBody,
+    "applications",
+    { applicationId: updated.id, oldStatus, newStatus, emailMode, emailPreview, waUrl }
+  );
+
+  res.json({ ...updated, notification, channelsFired });
 });
 app.delete("/api/applications/:id", async (req, res) => {
   const removed = await db.deleteApplication(req.params.id);
@@ -738,21 +810,34 @@ app.patch("/api/clients/:id", async (req, res) => {
   }
 });
 
+const notifiedOverdueIds = new Set();
+
 app.get("/api/invoices", async (_req, res) => {
   const settings = await db.getAppSettings();
   const now = getNow();
   const [rows, clients] = await Promise.all([db.listInvoices(), db.listClients()]);
   const clientById = new Map(clients.map(c => [c.id, c]));
-  const enriched = rows.map(inv => {
+  const enriched = [];
+  for (const inv of rows) {
     const metrics = computeInvoiceMetrics(inv, now, settings.bankRate);
+    if (metrics.status === "Overdue" && !notifiedOverdueIds.has(inv.id)) {
+      notifiedOverdueIds.add(inv.id);
+      await db.createNotification(
+        "invoice_overdue",
+        `Invoice overdue: ${inv.invoiceNumber || "WS-" + inv.id}`,
+        `${inv.client} is ${metrics.daysOverdue}d overdue (₹${Number(inv.amount).toLocaleString("en-IN")}).`,
+        "paynudge",
+        { invoiceId: inv.id }
+      );
+    }
     const linkedClient = inv.clientId ? clientById.get(inv.clientId) : null;
-    return {
+    enriched.push({
       ...inv,
       ...metrics,
       clientEmail: linkedClient?.email || "",
       clientPhone: linkedClient?.phone || ""
-    };
-  });
+    });
+  }
   res.json(enriched);
 });
 
@@ -994,6 +1079,13 @@ app.get("/api/invoices/:id/legal-notice.pdf", async (req, res) => {
       hasUdyam,
       totalDemand
     });
+    await db.createNotification(
+      "legal_notice_generated",
+      `Legal notice PDF generated: ${invNo}`,
+      `15-day formal demand for ${clientName} (₹${totalDemand.toLocaleString("en-IN")}).`,
+      "paynudge",
+      { invoiceId: inv.id }
+    );
 
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader("Content-Disposition", `attachment; filename="Legal-Notice-${invNo}.pdf"`);
@@ -1058,6 +1150,15 @@ app.patch("/api/invoices/:id", async (req, res) => {
   if (!allowed.includes(req.body?.status)) return res.status(400).json({ error: "Invalid status" });
   const updated = await db.updateInvoiceStatus(req.params.id, req.body.status);
   if (!updated) return res.status(404).json({ error: "Invoice not found" });
+  if (updated.status === "Paid") {
+    await db.createNotification(
+      "invoice_paid",
+      `Payment confirmed: ${updated.invoiceNumber || "WS-" + updated.id}`,
+      `₹${Number(updated.amount).toLocaleString("en-IN")} received from ${updated.client}.`,
+      "paynudge",
+      { invoiceId: updated.id }
+    );
+  }
   res.json(updated);
 });
 
@@ -1123,6 +1224,13 @@ app.post("/api/pay/:token/promise", async (req, res) => {
   }
   try {
     const promise = await db.createPaymentPromise(invoice.id, req.body?.promisedDate);
+    await db.createNotification(
+      "promise_made",
+      `Payment promise made: ${invoice.invoiceNumber || "WS-" + invoice.id}`,
+      `${invoice.client} promised to pay by ${promise.promisedDate}.`,
+      "paynudge",
+      { invoiceId: invoice.id }
+    );
     res.status(201).json({ promise, message: "Payment promise recorded. Automated nudges paused." });
   } catch (err) {
     if (err?.code === "DB_ERROR") {
@@ -1270,24 +1378,37 @@ app.post("/api/invoices/:id/reminder-draft", emailRateLimit, async (req, res) =>
 });
 
 app.post("/api/resume/analyze", async (req, res) => {
-  const { text = "", fileName = "resume.pdf" } = req.body || {};
+  const { text = "", fileName = "resume.pdf", jobDescription = "" } = req.body || {};
   if (!String(text).trim()) {
-    return res.status(400).json({ error: "Resume text is required for analysis" });
+    return res.status(400).json({ error: "Couldn't read text from this resume. Please paste text or upload a readable TXT/PDF/DOCX." });
   }
   try {
-    const geminiResult = await analyzeResumeWithGemini(text, fileName);
-    if (geminiResult) return res.json(geminiResult);
+    const result = analyzeResume({ text, fileName, jobDescription });
+    return res.json(result);
   } catch (err) {
-    console.warn("Gemini analysis failed, trying Groq:", err.message);
+    return res.status(400).json({ error: err.message || "Could not analyze resume." });
   }
-  try {
-    const groqResult = await analyzeResumeWithGroq(text, fileName);
-    if (groqResult) return res.json(groqResult);
-  } catch (err) {
-    console.warn("Groq analysis failed, falling back to local analyzer:", err.message);
+});
+
+app.post("/api/resume/enhance", async (req, res) => {
+  const { bullets = [] } = req.body || {};
+  if (!Array.isArray(bullets) || !bullets.length) {
+    return res.status(400).json({ error: "Provide at least one bullet to enhance." });
   }
-  const profile = await db.getProfile();
-  res.json(analyzeResumeLocally(text, fileName, profile.skills));
+  const result = await enhanceBulletsWithGemini(bullets);
+  res.json(result);
+});
+
+app.post("/api/resume/save", async (req, res) => {
+  const userId = req.authUser?.id || "default";
+  const { candidateName = "", targetRole = "", score = 0, analysis = {} } = req.body || {};
+  const saved = await db.saveResumeAnalysis({ userId, candidateName, targetRole, score, analysis });
+  res.status(201).json(saved);
+});
+
+app.get("/api/resume/saved", async (req, res) => {
+  const userId = req.authUser?.id || "default";
+  res.json(await db.listResumeAnalyses(userId));
 });
 
 app.post("/api/auth/signup", authRateLimit, async (req, res) => {
