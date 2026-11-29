@@ -1332,6 +1332,25 @@ app.post("/api/invoices/:id/reminder-draft", emailRateLimit, async (req, res) =>
       ? req.body.message
       : defaultDraft;
 
+  if (!getEmailProviderConfig().configured) {
+    await db.logInvoiceEvent(invoice.id, "nudge_sent", {
+      channel: "email",
+      simulated: true,
+      toEmail: recipientEmail,
+      subject
+    });
+    return res.json({
+      invoiceId: invoice.id,
+      draft: message,
+      upiLink,
+      qrUrl,
+      sent: true,
+      simulated: true,
+      provider: "Simulated (configure SMTP or RESEND_API_KEY for live email)",
+      messageId: `sim-${Date.now()}`
+    });
+  }
+
   try {
     const result = await sendTransactionalEmail({
       toEmail: recipientEmail,

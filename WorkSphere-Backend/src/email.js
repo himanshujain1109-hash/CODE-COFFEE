@@ -182,15 +182,23 @@ async function sendTransactionalEmail(payload, deps = {}) {
       html,
       ...(senderEmail ? { reply_to: senderEmail } : {})
     };
-    const res = await fetchFn("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${config.resendKey}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify(bodyPayload),
-      signal: AbortSignal.timeout(8000)
-    });
+    let res;
+    try {
+      res = await fetchFn("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${config.resendKey}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(bodyPayload),
+        signal: AbortSignal.timeout(8000)
+      });
+    } catch (err) {
+      throw new EmailDeliveryError(`Resend request failed: ${err?.message || "Network error"}`, {
+        status: 502,
+        code: "RESEND_NETWORK_ERROR"
+      });
+    }
     const raw = await res.text();
     let parsed = null;
     try {
@@ -214,9 +222,9 @@ async function sendTransactionalEmail(payload, deps = {}) {
     };
   }
 
-  const nodemailerMod = deps.nodemailer || require("nodemailer");
-  const transporter = nodemailerMod.createTransport(config.smtp);
   try {
+    const nodemailerMod = deps.nodemailer || require("nodemailer");
+    const transporter = nodemailerMod.createTransport(config.smtp);
     const info = await transporter.sendMail({
       from: `"${senderName} via WorkSphere" <${config.from}>`,
       to: toEmail,
