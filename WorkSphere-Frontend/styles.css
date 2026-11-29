@@ -2037,3 +2037,51 @@ button.top-avatar.is-open{box-shadow:0 0 0 2px #09131c,0 0 0 4px var(--accent-br
   .auth-field-row{grid-template-columns:1fr;gap:0}
   .auth-field input,.auth-submit-btn,.auth-demo-btn,.auth-tab{min-height:44px}
 }
+
+/* ---- Phase 7.5A & 7.5B: Notification Centre, Global Search, Resume Analyzer ---- */
+.notif-badge{
+  position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;padding:0 4px;
+  border-radius:999px;background:#ef4444;color:#fff;font-size:9px;font-weight:800;
+  display:grid;place-items:center;line-height:1;
+}
+.notif-dropdown,.search-dropdown{
+  position:absolute;top:calc(100% + 8px);right:0;width:330px;max-width:calc(100vw - 24px);
+  background:var(--glass-solid);border:1px solid var(--line-strong);border-radius:12px;
+  box-shadow:0 16px 38px rgba(0,0,0,.45);backdrop-filter:blur(16px);z-index:80;overflow:hidden;
+  color:var(--ink);
+}
+.search-dropdown{left:0;right:auto;width:340px;max-height:280px;overflow:auto}
+.notif-header{
+  display:flex;justify-content:space-between;align-items:center;
+  padding:10px 12px;border-bottom:1px solid var(--line);font-size:12px;color:var(--ink);
+}
+.notif-list{max-height:320px;overflow:auto}
+.notif-item{
+  display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);
+  background:transparent;color:var(--ink);padding:10px 12px;cursor:pointer;font-family:inherit;
+}
+.notif-item.unread{background:rgba(39,150,150,.14)}
+.notif-item:hover,.search-hit:hover{background:var(--glass-hover)}
+.search-hit{
+  display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;
+  border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);
+  padding:9px 12px;cursor:pointer;font-size:11px;font-family:inherit;
+}
+.collapsible-section{
+  border:1px solid var(--line);border-radius:10px;padding:9px 11px;margin-top:9px;
+  background:rgba(12,24,35,.55);font-size:11px;color:var(--text);
+}
+.collapsible-section summary{cursor:pointer;font-weight:700;color:var(--ink-strong)}
+.breakdown-row{display:grid;grid-template-columns:110px 1fr 42px;align-items:center;gap:8px;font-size:11px;color:var(--text)}
+.breakdown-track{height:6px;border-radius:999px;background:rgba(130,195,210,.15);overflow:hidden}
+.breakdown-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent-light));border-radius:999px}
+.modal{max-height:90vh;overflow-y:auto}
+@media(max-width:800px){
+  .pay-stats{grid-template-columns:1fr}
+  .table-title{flex-wrap:wrap;gap:10px}
+  .pay-note-controls{max-width:100%;flex-shrink:1}
+}
+@media(max-width:560px){
+  .modal{padding:18px 16px}
+  .pay-note-demo{flex-direction:column;align-items:flex-start}
+}

@@ -24,9 +24,9 @@ function reliabilityBadgeHtml(client) {
   const badge = client.reliabilityBadge || "Reliable";
   const color = client.reliabilityColor || (badge === "Risky" ? "red" : badge === "Watch" ? "yellow" : "green");
   const styleMap = {
-    green: "background:rgba(59,211,156,.18);color:#6beab9;border:1px solid rgba(107,234,185,.32)",
-    yellow: "background:rgba(242,182,87,.18);color:#f7cb7b;border:1px solid rgba(247,203,123,.32)",
-    red: "background:rgba(242,124,117,.18);color:#ff9e98;border:1px solid rgba(255,158,152,.32)"
+    green: "background:#e7f9ef;color:#11844c;border:1px solid #bdebd3",
+    yellow: "background:#fef9c3;color:#a16207;border:1px solid #fde047",
+    red: "background:#fef2f2;color:#b91c1c;border:1px solid #fecaca"
   };
   return `<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;${styleMap[color] || styleMap.green}">${escapeHtml(badge)} (${client.reliabilityScore})</span>`;
 }
@@ -121,11 +121,11 @@ function renderSimulatedDateBanner() {
 
 let profile = {
   name: "Riya Sharma",
-  email: "riya@paycheck.in",
+  email: "riya@paynudge.in",
   education: "B.Des Communication Design",
   preferredRole: "Freelance Brand & UI/UX Designer",
   skills: ["Brand Identity", "Figma", "UI/UX", "Packaging", "Motion Graphics", "Webflow"],
-  about: "Independent freelance brand & UI/UX designer in Bengaluru using Paycheck to recover overdue client invoices without awkward follow-ups.",
+  about: "Independent freelance brand & UI/UX designer in Bengaluru using PayNudge to recover overdue client invoices without awkward follow-ups.",
   upiId: "riya.designs@upi"
 };
 
@@ -362,7 +362,7 @@ function renderInvoices() {
         const invCode = inv.invoiceNumber || `#WS-${inv.id}`;
         const lateFeeHtml =
           inv.lateFee > 0
-            ? `<strong class="late-fee-val">+₹${inv.lateFee.toLocaleString("en-IN")}</strong><div class="subtle">${inv.daysOverdue}d · ${inv.ratePerMonth.toFixed(1)}%/mo</div>`
+            ? `<strong style="color:#d97706">+₹${inv.lateFee.toLocaleString("en-IN")}</strong><div class="subtle">${inv.daysOverdue}d · ${inv.ratePerMonth.toFixed(1)}%/mo</div>`
             : `<span class="subtle">₹0</span>`;
         const descHtml = inv.description ? `<div class="subtle">${escapeHtml(inv.description)}</div>` : "";
         const payLinkBtn = inv.publicToken
@@ -432,7 +432,6 @@ function renderProfile() {
   $("#profileAvatar").textContent = initials;
   $("#profileHeadingName").textContent = fullName;
   $("#profileHeadingMeta").textContent = `${profile.education || ""} · ${profile.preferredRole || ""}`;
-  $("#analysisName").textContent = `Analysis for ${fullName}`;
 
   $("#profileName").value = fullName;
   $("#profileEmail").value = profile.email || "";
@@ -461,64 +460,173 @@ function renderProfile() {
   }
   if ($("#profileScoreRingText")) $("#profileScoreRingText").textContent = `${strength}%`;
   if ($("#profileScoreRing")) {
-    $("#profileScoreRing").style.background = `conic-gradient(#3ab5c2 0 ${strength}%, rgba(255, 255, 255, 0.12) ${strength}%)`;
+    $("#profileScoreRing").style.background = `conic-gradient(#7668e9 0 ${strength}%, #eeedf7 ${strength}%)`;
   }
 }
 
+let lastResumeAnalysis = null;
+let geminiAvailable = false;
+
 function renderResumeAnalysis(result) {
-  // Existing fields
+  lastResumeAnalysis = result;
+  if ($("#analysisEmptyState")) $("#analysisEmptyState").hidden = true;
+  if ($("#analysisResultsBody")) $("#analysisResultsBody").hidden = false;
+  if ($("#reanalyzeResumeBtn")) $("#reanalyzeResumeBtn").hidden = false;
+  if ($("#enhanceResumeBtn")) $("#enhanceResumeBtn").hidden = !geminiAvailable || !(result.weakBullets && result.weakBullets.length);
+
+  $("#analysisName").textContent = `${result.candidateName || "Candidate"} · ${result.fileName || "Resume"}`;
+  $("#analysisProvider").innerHTML = `${icon("sparkles")} ${escapeHtml(result.provider || "Deterministic ATS Engine")}`;
   $("#analysisScore").textContent = result.score;
-  $("#analysisProvider").innerHTML = `${icon("sparkles")} ${escapeHtml(result.provider || "ATS ready")}`;
+  $("#analysisLabel").textContent = result.label || (result.score >= 80 ? "Strong" : result.score >= 55 ? "Good" : "Needs work");
   const skills = result.skillsDetected || [];
-  $("#analysisSkillsCount").textContent = `${skills.length} detected${skills.length ? ` (${skills.slice(0, 4).join(", ")})` : ""}`;
-  $("#analysisProjectsCount").textContent = `${result.projectsCount ?? 0} detected`;
-  $("#analysisImprovement").textContent = result.improvement || "Add measurable outcomes";
-  $("#analysisSummary").textContent = result.summary || "Resume analyzed.";
-  // New high‑level insights
-  if (result.criticalThinkingScore !== undefined) {
-    const ctEl = $("#analysisCriticalThinking");
-    if (ctEl) ctEl.textContent = `Critical‑Thinking: ${result.criticalThinkingScore}`;
+  $("#analysisSkillsCount").textContent = `${skills.length} skills`;
+  $("#analysisProjectsCount").textContent = `${result.projectsCount ?? 0} projects`;
+  $("#analysisSummary").textContent = result.summary || "";
+
+  if ($("#analysisScoreRing")) {
+    const pct = Math.max(0, Math.min(100, Number(result.score) || 0));
+    $("#analysisScoreRing").style.background = `conic-gradient(#6c5ce7 0 ${pct}%, #eeedf7 ${pct}%)`;
   }
-  if (result.weakPoints && result.weakPoints.length) {
-    const wpEl = $("#analysisWeakPoints");
-    if (wpEl) wpEl.textContent = `Weak points: ${result.weakPoints.join(", ")}`;
+
+  if ($("#analysisBreakdown") && result.breakdown) {
+    const rows = [
+      ["Sections", result.breakdown.sections],
+      ["Skills", result.breakdown.skills],
+      ["Impact", result.breakdown.impact],
+      ["ATS Format", result.breakdown.atsFormatting],
+      ["Length/Clarity", result.breakdown.lengthClarity]
+    ];
+    $("#analysisBreakdown").innerHTML = rows
+      .map(([lbl, item]) => {
+        const s = item?.score ?? 0;
+        const m = item?.max ?? 20;
+        const w = Math.round((s / m) * 100);
+        return `<div class="breakdown-row"><span>${lbl}</span><div class="breakdown-track"><div class="breakdown-fill" style="width:${w}%"></div></div><strong>${s}/${m}</strong></div>`;
+      })
+      .join("");
   }
-  if (result.futureRequirements && result.futureRequirements.length) {
-    const frEl = $("#analysisFuture");
-    if (frEl) frEl.textContent = `Future demand: ${result.futureRequirements.join(", ")}`;
+
+  if ($("#analysisSkillChips")) {
+    const cats = result.skillsByCategory || {};
+    const catKeys = Object.keys(cats);
+    $("#analysisSkillChips").innerHTML = catKeys.length
+      ? catKeys
+          .map(
+            cat => `<div style="margin-bottom:6px"><strong style="font-size:10px;text-transform:uppercase;color:var(--muted)">${escapeHtml(cat)}:</strong> <div class="skill-tags" style="display:inline-flex;flex-wrap:wrap;gap:4px">${cats[cat].map(s => `<span>${escapeHtml(s)}</span>`).join("")}</div></div>`
+          )
+          .join("")
+      : `<div class="subtle">No cataloged skills matched yet.</div>`;
   }
+
+  if ($("#analysisImprovements")) {
+    const imps = Array.isArray(result.improvements) ? result.improvements : [];
+    $("#analysisImprovements").innerHTML = imps.length
+      ? imps
+          .map(
+            (imp, idx) => `<div style="border:1px solid var(--line);border-radius:8px;padding:8px;background:#fff;margin-bottom:6px">
+              <strong>${idx + 1}. ${escapeHtml(imp.title || imp)}</strong>
+              ${imp.example ? `<div class="subtle" style="margin-top:4px">${escapeHtml(imp.example)}</div><button type="button" class="table-action" data-copy-text="${escapeHtml(imp.example)}" style="margin-top:4px">Copy rewrite</button>` : ""}
+            </div>`
+          )
+          .join("")
+      : `<div class="subtle">Great job — no major structural issues found.</div>`;
+  }
+
+  if ($("#analysisWeakBullets")) {
+    const weak = Array.isArray(result.weakBullets) ? result.weakBullets : [];
+    $("#analysisWeakBullets").innerHTML = weak.length
+      ? `<strong style="font-size:11px">Bullets to strengthen (${weak.length}):</strong>` +
+        weak
+          .slice(0, 4)
+          .map(
+            b => `<div style="padding:6px 8px;border-left:3px solid #f59e0b;background:#fffbeb;border-radius:6px;margin-top:5px">
+              <div class="subtle">Original: "${escapeHtml(b.original)}"</div>
+              <div style="margin-top:2px">Suggested: <strong>${escapeHtml(b.suggestion)}</strong></div>
+              <button type="button" class="table-action" data-copy-text="${escapeHtml(b.suggestion)}" style="margin-top:4px">Copy bullet</button>
+            </div>`
+          )
+          .join("")
+      : "";
+  }
+
+  if ($("#analysisStrengths")) {
+    const str = Array.isArray(result.strengths) ? result.strengths : [];
+    const miss = Array.isArray(result.missingSections) ? result.missingSections : [];
+    $("#analysisStrengths").innerHTML =
+      `<strong style="font-size:11px">Strengths:</strong><ul style="margin:4px 0 8px 16px;padding:0">${str.map(s => `<li>${escapeHtml(s)}</li>`).join("")}</ul>` +
+      (miss.length ? `<div class="subtle">Missing sections: <strong>${escapeHtml(miss.join(", "))}</strong></div>` : "");
+  }
+
+  if ($("#analysisAtsChecks") && result.atsChecks) {
+    const c = result.atsChecks;
+    const tag = (ok, label) => `<span style="display:inline-block;margin:2px 4px 2px 0;padding:2px 7px;border-radius:999px;font-size:10px;background:${ok ? "#e7f9ef;color:#11844c" : "#fef2f2;color:#b91c1c"}">${ok ? "✓" : "✕"} ${label}</span>`;
+    $("#analysisAtsChecks").innerHTML =
+      tag(c.emailPresent, "Email") +
+      tag(c.phonePresent, "Phone") +
+      tag(c.linksPresent, "Links") +
+      tag(c.datesConsistent, "Dates") +
+      tag(c.bulletUsageOk, "Bullets") +
+      tag(c.cleanFormatting, "Clean format") +
+      `<span class="subtle" style="margin-left:4px">(${c.wordCount} words)</span>`;
+  }
+
+  if ($("#analysisJdMatch")) {
+    const jd = result.jdMatch;
+    $("#analysisJdMatch").innerHTML = jd
+      ? `<div style="border:1px solid #d7d2ff;border-radius:10px;padding:10px;background:#f7f5ff">
+          <strong>Job Description Match: ${jd.matchPercent}%</strong>
+          <div class="subtle" style="margin-top:4px"><strong>Matched:</strong> ${escapeHtml(jd.matchedKeywords.join(", ") || "None")}</div>
+          <div class="subtle" style="margin-top:3px"><strong>Missing:</strong> ${escapeHtml(jd.missingKeywords.join(", ") || "None")}</div>
+          ${jd.honestSuggestions?.length ? `<div class="subtle" style="margin-top:4px">${escapeHtml(jd.honestSuggestions[0])}</div>` : ""}
+        </div>`
+      : "";
+  }
+
+  if ($("#analysisFreelanceTip")) {
+    const tip = result.freelanceTip;
+    $("#analysisFreelanceTip").innerHTML = tip?.isFreelancer
+      ? `<div class="notice" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <span><strong>Freelancer tip:</strong> ${escapeHtml(tip.tip)}</span>
+          <button type="button" class="table-action nudge-btn" data-page-link="paynudge">${escapeHtml(tip.ctaLabel)}</button>
+        </div>`
+      : "";
+  }
+
   refreshIcons();
 }
 
 async function runResumeAnalysis(text, fileName) {
   if (!text || !text.trim()) {
-    showToast("Paste resume text or choose a readable TXT/MD file");
+    showToast("Couldn't read text — paste your resume or upload a readable TXT/PDF/DOCX");
     return;
   }
-  if (document.documentElement.dataset.backend === "connected") {
-    try {
+  const jobDescription = ($("#resumeJobDesc")?.value || "").trim();
+  const btn = $("#analyzeResumeBtn");
+  const prevText = btn ? btn.innerHTML : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Analyzing…";
+  }
+  try {
+    if (document.documentElement.dataset.backend === "connected") {
       const result = await apiRequest("/api/resume/analyze", {
         method: "POST",
-        body: JSON.stringify({ text, fileName })
+        body: JSON.stringify({ text, fileName, jobDescription })
       });
       renderResumeAnalysis(result);
-      showToast(`Resume analyzed via ${result.provider}`);
+      showToast(`Resume analyzed (${result.score}/100 · ${result.label})`);
       return;
-    } catch (err) {
-      console.warn("Backend resume analysis failed, using local fallback", err);
     }
+    showToast("Backend offline — start server to run full ATS analyzer");
+  } catch (err) {
+    showToast(err?.message || "Could not analyze resume");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = prevText;
+    }
+    refreshIcons();
   }
-  const tokens = ["Python", "SQL", "JavaScript", "React", "Excel", "Power BI", "Node.js", "HTML", "CSS"];
-  const found = tokens.filter(t => text.toLowerCase().includes(t.toLowerCase()));
-  renderResumeAnalysis({
-    provider: "Offline Preview",
-    score: Math.min(92, 55 + found.length * 6),
-    skillsDetected: found,
-    projectsCount: /project/i.test(text) ? 2 : 1,
-    improvement: "Add measurable outcomes to bullet points",
-    summary: `Offline scan found ${found.length} matching skills.`
-  });
-  showToast("Resume analyzed locally");
 }
 
 const scrollSpy = window.WorkSphereScrollSpy;
@@ -1069,16 +1177,25 @@ document.addEventListener("click", async e => {
   if (status) {
     const a = applications.find(x => x.id === +status.dataset.status);
     if (!a) return;
-    const states = ["Submitted", "In review", "Interview", "Offer", "Rejected"];
-    a.status = states[(states.indexOf(a.status) + 1) % states.length];
+    const states = ["Applied", "In review", "Interview", "Offer", "Rejected"];
+    const nextStatus = states[(states.indexOf(a.status) + 1) % states.length];
+    a.status = nextStatus;
     renderApplications();
     if (document.documentElement.dataset.backend === "connected") {
-      apiRequest(`/api/applications/${a.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ status: a.status })
-      }).catch(err => console.warn("Backend status update failed", err));
+      try {
+        const res = await apiRequest(`/api/applications/${a.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ status: nextStatus })
+        });
+        await fetchNotifications();
+        const ch = Array.isArray(res?.channelsFired) && res.channelsFired.length ? ` (${res.channelsFired.join(", ")})` : "";
+        showToast(`Status updated to ${nextStatus}${ch}`);
+        return;
+      } catch (err) {
+        console.warn("Backend status update failed", err);
+      }
     }
-    showToast("Application status updated");
+    showToast(`Application status updated to ${nextStatus}`);
   }
 
   const delApp = e.target.closest("[data-del-app]");
@@ -1181,12 +1298,12 @@ document.addEventListener("click", async e => {
       `Invoice ${detail.invoiceNumber || "#WS-" + inv.id}`,
       `${detail.client} · Due ${detail.dueDate} (${daysOv} days overdue)`,
       `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
-        <div class="modal-subcard">
+        <div style="border:1px solid var(--line);border-radius:10px;padding:10px;background:#fafafe">
           <div class="subtle">Contractual (${detail.effectiveRatePerMonth || detail.lateFeePercentPerMonth || 2}%/mo)</div>
           <strong style="font-size:16px">₹${Number(contractual).toLocaleString("en-IN")}</strong>
           <div class="subtle">Total: ₹${(Number(detail.amount) + Number(contractual)).toLocaleString("en-IN")}</div>
         </div>
-        <div class="modal-subcard">
+        <div style="border:1px solid var(--line);border-radius:10px;padding:10px;background:#fafafe">
           <div class="subtle">MSMED Act (3× ${detail.bankRate || bankRate}% RBI)</div>
           <strong style="font-size:16px">₹${Number(msmed).toLocaleString("en-IN")}</strong>
           <div class="subtle">${daysOv > 45 ? `Total: ₹${(Number(detail.amount) + Number(msmed)).toLocaleString("en-IN")}` : "Applies after 45 days"}</div>
@@ -1228,11 +1345,11 @@ document.addEventListener("click", async e => {
                   : "pending";
               const schedDate = n.scheduledAt ? formatDateDisplay(String(n.scheduledAt).slice(0, 10)) : "—";
               const toneVal = ["polite", "neutral", "firm"].includes(n.tone) ? n.tone : "polite";
-              return `<div class="nudge-card">
+              return `<div style="border:1px solid var(--line);border-radius:10px;padding:10px;background:#fff">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
                   <strong style="text-transform:capitalize">${escapeHtml(String(n.tone).replace("_", " "))}</strong>
                   <div style="display:flex;align-items:center;gap:6px">
-                    <select data-nudge-tone="${n.id}" class="themed-select" aria-label="Tone selector" style="min-width:0;padding:4px 8px;font-size:10px">
+                    <select data-nudge-tone="${n.id}" aria-label="Tone selector" style="border:1px solid var(--line);border-radius:6px;padding:3px 7px;font-size:10px">
                       <option value="polite" ${toneVal === "polite" ? "selected" : ""}>Polite</option>
                       <option value="neutral" ${toneVal === "neutral" ? "selected" : ""}>Neutral</option>
                       <option value="firm" ${toneVal === "firm" ? "selected" : ""}>Firm</option>
@@ -1241,7 +1358,7 @@ document.addEventListener("click", async e => {
                   </div>
                 </div>
                 <div class="subtle" style="margin-bottom:6px">Scheduled: ${escapeHtml(schedDate)}${n.sentAt ? ` · Sent: ${escapeHtml(String(n.sentAt).slice(0, 10))}` : ""}</div>
-                <textarea data-nudge-body="${n.id}" class="resume-textarea nudge-textarea" rows="4">${escapeHtml(n.messageBody || "")}</textarea>
+                <textarea data-nudge-body="${n.id}" class="resume-textarea" rows="4" style="margin-top:0;background:#f4fbf4;border-color:#bdebc1">${escapeHtml(n.messageBody || "")}</textarea>
                 <div class="action-group" style="margin-top:8px">
                   <button type="button" class="table-action success" data-save-nudge="${n.id}">Save</button>
                   <a class="view-link-btn" data-nudge-wa="${n.id}" href="${escapeHtml(n.waUrl || "#")}" target="_blank" rel="noopener">Open in WhatsApp ${icon("external-link")}</a>
@@ -1439,12 +1556,56 @@ $("#resetFilters").addEventListener("click", () => {
   renderAllJobs();
 });
 
+const renderGlobalSearchResults = query => {
+  const box = $("#globalSearchResults");
+  if (!box) return;
+  const q = String(query || "").trim().toLowerCase();
+  if (!q) {
+    box.hidden = true;
+    box.innerHTML = "";
+    return;
+  }
+  const hits = [];
+  invoices.filter(i => `${i.invoiceNumber} ${i.client} ${i.description}`.toLowerCase().includes(q)).slice(0, 3).forEach(i => {
+    hits.push({ label: `${i.invoiceNumber || "WS-" + i.id} · ${i.client}`, tag: `₹${Number(i.amount).toLocaleString("en-IN")}`, page: "paynudge" });
+  });
+  clients.filter(c => `${c.name} ${c.email} ${c.phone}`.toLowerCase().includes(q)).slice(0, 3).forEach(c => {
+    hits.push({ label: c.name, tag: c.reliabilityBadge || "Client", page: "paynudge" });
+  });
+  applications.filter(a => `${a.title} ${a.company} ${a.status}`.toLowerCase().includes(q)).slice(0, 3).forEach(a => {
+    hits.push({ label: `${a.title} · ${a.company}`, tag: a.status, page: "applications" });
+  });
+  jobs.filter(j => `${j.title} ${j.company} ${(j.skills || []).join(" ")}`.toLowerCase().includes(q)).slice(0, 3).forEach(j => {
+    hits.push({ label: `${j.title} · ${j.company}`, tag: j.source, page: "find-jobs" });
+  });
+
+  if (!hits.length) {
+    box.innerHTML = `<div style="padding:10px 12px" class="subtle">No matches found</div>`;
+  } else {
+    box.innerHTML = hits
+      .map(h => `<button type="button" class="search-hit" data-search-page="${h.page}"><span>${escapeHtml(h.label)}</span><span class="subtle">${escapeHtml(h.tag)}</span></button>`)
+      .join("");
+  }
+  box.hidden = false;
+};
+
+$("#globalSearch").addEventListener("input", e => renderGlobalSearchResults(e.target.value));
+$("#globalSearchResults")?.addEventListener("click", e => {
+  const btn = e.target.closest("[data-search-page]");
+  if (!btn) return;
+  $("#globalSearchResults").hidden = true;
+  navigate(btn.dataset.searchPage);
+});
 $("#globalSearch").addEventListener("keydown", e => {
   if (e.key === "Enter") {
+    $("#globalSearchResults").hidden = true;
     navigate("find-jobs");
     $("#jobSearch").value = e.target.value;
     visibleJobsLimit = 18;
     renderAllJobs();
+  }
+  if (e.key === "Escape") {
+    $("#globalSearchResults").hidden = true;
   }
 });
 
@@ -1484,13 +1645,13 @@ $("#resumeFile").addEventListener("change", async e => {
   try {
     const readable = await extractResumeFileText(f);
     if (readable.length >= 25) {
-      $("#resumeText").value = readable.slice(0, 6000);
+      $("#resumeText").value = readable.slice(0, 8000);
       await runResumeAnalysis(readable, f.name);
     } else {
-      showToast("Could not extract enough text — paste resume text below");
+      showToast("Couldn't read text from this PDF/file — it may be scanned. Paste text below.");
     }
   } catch {
-    showToast("File selected — paste resume text below to analyze");
+    showToast("Couldn't read text from this PDF/file — paste resume text below to analyze");
   }
 });
 
@@ -1503,6 +1664,70 @@ if ($("#upiIdInput")) {
 
 $("#analyzeResumeBtn").addEventListener("click", () => {
   runResumeAnalysis($("#resumeText").value, $("#fileName").textContent);
+});
+$("#reanalyzeResumeBtn")?.addEventListener("click", () => {
+  runResumeAnalysis($("#resumeText").value, $("#fileName").textContent);
+});
+
+$("#page-resume")?.addEventListener("click", async e => {
+  const copyBtn = e.target.closest("[data-copy-text]");
+  if (copyBtn) {
+    try {
+      await navigator.clipboard?.writeText(copyBtn.dataset.copyText || "");
+      showToast("Copied to clipboard");
+    } catch {
+      showToast("Copy failed");
+    }
+  }
+});
+
+$("#enhanceResumeBtn")?.addEventListener("click", async () => {
+  if (!lastResumeAnalysis?.weakBullets?.length) return;
+  const btn = $("#enhanceResumeBtn");
+  btn.disabled = true;
+  try {
+    const res = await apiRequest("/api/resume/enhance", {
+      method: "POST",
+      body: JSON.stringify({ bullets: lastResumeAnalysis.weakBullets })
+    });
+    if ($("#analysisAiOutput")) {
+      $("#analysisAiOutput").innerHTML = `<div style="border:1px solid #d7d2ff;border-radius:10px;padding:10px;background:#f7f5ff">
+        <strong>AI Bullet Rewrites (${escapeHtml(res.provider)})</strong>
+        ${(res.enhancedBullets || [])
+          .map(
+            b => `<div style="margin-top:6px"><div class="subtle">${escapeHtml(b.original)}</div><div><strong>${escapeHtml(b.rewritten)}</strong></div><button type="button" class="table-action" data-copy-text="${escapeHtml(b.rewritten)}" style="margin-top:3px">Copy</button></div>`
+          )
+          .join("")}
+      </div>`;
+    }
+    showToast(`Bullets enhanced via ${res.provider}`);
+  } catch (err) {
+    showToast(err?.message || "Could not enhance bullets");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("#saveResumeAnalysisBtn")?.addEventListener("click", async () => {
+  if (!lastResumeAnalysis) return;
+  if (document.documentElement.dataset.backend !== "connected") {
+    showToast("Connect backend to save analysis");
+    return;
+  }
+  try {
+    await apiRequest("/api/resume/save", {
+      method: "POST",
+      body: JSON.stringify({
+        candidateName: lastResumeAnalysis.candidateName,
+        targetRole: ($("#resumeJobDesc")?.value || "").slice(0, 80),
+        score: lastResumeAnalysis.score,
+        analysis: lastResumeAnalysis
+      })
+    });
+    showToast("Resume analysis saved to your account");
+  } catch (err) {
+    showToast(err?.message || "Could not save analysis");
+  }
 });
 
 $("#saveProfile").addEventListener("click", async () => {
@@ -1544,7 +1769,112 @@ $("#saveProfile").addEventListener("click", async () => {
   showToast("Profile changes saved in this browser");
 });
 
-$("#notifyBtn").addEventListener("click", () => showToast("You are all caught up!"));
+const notificationsList = [];
+let isNotifOpen = false;
+
+function renderNotifications() {
+  const badge = $("#notifBadge");
+  const listEl = $("#notifList");
+  const unread = notificationsList.filter(n => !n.read).length;
+  if (badge) {
+    badge.textContent = unread > 99 ? "99+" : String(unread);
+    badge.hidden = unread === 0;
+  }
+  if (!listEl) return;
+  if (!notificationsList.length) {
+    listEl.innerHTML = `<div style="padding:20px;text-align:center" class="subtle">You're all caught up</div>`;
+    return;
+  }
+  listEl.innerHTML = notificationsList
+    .map(
+      n => `<div class="notif-item ${n.read ? "" : "unread"}" data-notif-id="${n.id}" data-notif-link="${escapeHtml(n.link || "paynudge")}" tabindex="0" role="button">
+        <div style="display:flex;justify-content:space-between;gap:6px;align-items:center">
+          <strong style="font-size:11px">${escapeHtml(n.title)}</strong>
+          <span class="subtle" style="font-size:9px">${escapeHtml(String(n.createdAt || "").slice(11, 16))}</span>
+        </div>
+        <div class="subtle" style="margin-top:3px">${escapeHtml(n.body)}</div>
+        ${n.meta?.waUrl ? `<a class="view-link-btn" href="${escapeHtml(n.meta.waUrl)}" target="_blank" rel="noopener" style="margin-top:6px" data-notif-wa="1">Open in WhatsApp ${icon("external-link")}</a>` : ""}
+      </div>`
+    )
+    .join("");
+  refreshIcons();
+}
+
+async function fetchNotifications() {
+  if (document.documentElement.dataset.backend !== "connected") {
+    renderNotifications();
+    return;
+  }
+  try {
+    const res = await apiRequest("/api/notifications");
+    if (res && Array.isArray(res.items)) {
+      notificationsList.splice(0, notificationsList.length, ...res.items);
+      renderNotifications();
+    }
+  } catch {
+    // ignore transient poll errors
+  }
+}
+
+function setNotifDropdownOpen(open) {
+  const dd = $("#notifDropdown");
+  const btn = $("#notifyBtn");
+  isNotifOpen = Boolean(open);
+  if (dd) dd.hidden = !isNotifOpen;
+  if (btn) btn.setAttribute("aria-expanded", String(isNotifOpen));
+}
+
+$("#notifyBtn")?.addEventListener("click", e => {
+  e.stopPropagation();
+  setNotifDropdownOpen(!isNotifOpen);
+  if (isNotifOpen) fetchNotifications();
+});
+
+$("#notifMarkAllBtn")?.addEventListener("click", async e => {
+  e.stopPropagation();
+  notificationsList.forEach(n => { n.read = true; });
+  renderNotifications();
+  if (document.documentElement.dataset.backend === "connected") {
+    await apiRequest("/api/notifications/read-all", { method: "POST" }).catch(() => {});
+  }
+});
+
+$("#notifList")?.addEventListener("click", async e => {
+  if (e.target.closest("[data-notif-wa]")) return;
+  const item = e.target.closest("[data-notif-id]");
+  if (!item) return;
+  const id = +item.dataset.notifId;
+  const targetPage = item.dataset.notifLink || "paynudge";
+  const found = notificationsList.find(n => n.id === id);
+  if (found && !found.read) {
+    found.read = true;
+    renderNotifications();
+    if (document.documentElement.dataset.backend === "connected") {
+      apiRequest(`/api/notifications/${id}/read`, { method: "PATCH" }).catch(() => {});
+    }
+  }
+  setNotifDropdownOpen(false);
+  navigate(targetPage);
+});
+
+document.addEventListener("click", e => {
+  if (isNotifOpen && $("#notifWrap") && !$("#notifWrap").contains(e.target)) {
+    setNotifDropdownOpen(false);
+  }
+  const searchWrap = $(".search-global");
+  if ($("#globalSearchResults") && searchWrap && !searchWrap.contains(e.target)) {
+    $("#globalSearchResults").hidden = true;
+  }
+});
+
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && isNotifOpen) {
+    setNotifDropdownOpen(false);
+    $("#notifyBtn")?.focus();
+  }
+});
+
+setInterval(fetchNotifications, 15000);
 
 // ---- Top Avatar Account Popover & Auth Lifecycle ----
 const topAvatarBtn = $("#topAvatar");
@@ -1669,7 +1999,7 @@ $("#manageClientsBtn")?.addEventListener("click", () => {
       <label class="modal-field">Email address<input id="cliEmail" type="email" placeholder="accounts@studioaarav.in"></label>
       <label class="modal-field">Indian mobile (+91)<input id="cliPhone" placeholder="+91 9876543210"></label>
       <div class="auth-alert" id="cliError" role="alert" hidden></div>`;
-    openModal("Paycheck Clients", "Add, view, or edit freelance client contacts.", html, async () => {
+    openModal("PayNudge Clients", "Add, view, or edit freelance client contacts.", html, async () => {
       const name = ($("#cliName")?.value || "").trim();
       const email = ($("#cliEmail")?.value || "").trim();
       const phone = ($("#cliPhone")?.value || "").trim();
@@ -1863,7 +2193,7 @@ $("#newInvoice").addEventListener("click", () => {
       return;
     }
     const hint = cli.reliabilitySuggestion
-      ? `<span class="${cli.reliabilityBadge === "Risky" ? "reliability-risk" : "reliability-warn"}">${escapeHtml(cli.reliabilitySuggestion)}</span>`
+      ? `<span style="display:block;margin-top:3px;color:${cli.reliabilityBadge === "Risky" ? "#b91c1c" : "#a16207"}">${escapeHtml(cli.reliabilitySuggestion)}</span>`
       : "";
     relBox.innerHTML = `${reliabilityBadgeHtml(cli)}${hint}`;
   };
@@ -2123,6 +2453,74 @@ if (typeof window.initWorkSphereAuthUI === "function") {
   scheduleScrollSync();
 }
 
+function hydrateAppSettingsUI(srvSettings) {
+  if (!srvSettings) return;
+  if (typeof srvSettings.demoOffsetDays === "number") demoOffsetDays = srvSettings.demoOffsetDays;
+  if (typeof srvSettings.bankRate === "number") {
+    bankRate = srvSettings.bankRate;
+    if ($("#bankRateInput")) $("#bankRateInput").value = String(bankRate);
+  }
+  if (typeof srvSettings.hasUdyam === "boolean") {
+    hasUdyam = srvSettings.hasUdyam;
+    if ($("#udyamToggle")) $("#udyamToggle").checked = hasUdyam;
+  }
+  if ($("#notifyAppUpdatesToggle") && typeof srvSettings.notifyApplicationUpdates === "boolean") {
+    $("#notifyAppUpdatesToggle").checked = srvSettings.notifyApplicationUpdates;
+  }
+  if ($("#notifyInAppToggle") && typeof srvSettings.notifyInApp === "boolean") {
+    $("#notifyInAppToggle").checked = srvSettings.notifyInApp;
+  }
+  if ($("#notifyEmailToggle") && typeof srvSettings.notifyEmail === "boolean") {
+    $("#notifyEmailToggle").checked = srvSettings.notifyEmail;
+  }
+  if ($("#notifyWhatsappToggle") && typeof srvSettings.notifyWhatsapp === "boolean") {
+    $("#notifyWhatsappToggle").checked = srvSettings.notifyWhatsapp;
+  }
+  if ($("#notifyEmailInput") && typeof srvSettings.notifyEmailAddress === "string") {
+    $("#notifyEmailInput").value = srvSettings.notifyEmailAddress;
+  }
+  if ($("#notifyWhatsappInput") && typeof srvSettings.notifyWhatsappPhone === "string") {
+    $("#notifyWhatsappInput").value = srvSettings.notifyWhatsappPhone;
+  }
+  renderSimulatedDateBanner();
+}
+
+async function saveNotificationSettings(patch, okMsg) {
+  if (document.documentElement.dataset.backend !== "connected") {
+    showToast("Settings saved locally");
+    return;
+  }
+  try {
+    const updated = await apiRequest("/api/app-settings", {
+      method: "PATCH",
+      body: JSON.stringify(patch)
+    });
+    hydrateAppSettingsUI(updated);
+    if (okMsg) showToast(okMsg);
+  } catch (err) {
+    showToast(err?.message || "Invalid notification setting");
+  }
+}
+
+$("#notifyAppUpdatesToggle")?.addEventListener("change", e =>
+  saveNotificationSettings({ notifyApplicationUpdates: e.target.checked }, "Application alert preference saved")
+);
+$("#notifyInAppToggle")?.addEventListener("change", e =>
+  saveNotificationSettings({ notifyInApp: e.target.checked }, "In-app notification preference saved")
+);
+$("#notifyEmailToggle")?.addEventListener("change", e =>
+  saveNotificationSettings({ notifyEmail: e.target.checked }, "Email alert preference saved")
+);
+$("#notifyWhatsappToggle")?.addEventListener("change", e =>
+  saveNotificationSettings({ notifyWhatsapp: e.target.checked }, "WhatsApp alert preference saved")
+);
+$("#notifyEmailInput")?.addEventListener("change", e =>
+  saveNotificationSettings({ notifyEmailAddress: e.target.value }, "Notification email saved")
+);
+$("#notifyWhatsappInput")?.addEventListener("change", e =>
+  saveNotificationSettings({ notifyWhatsappPhone: e.target.value }, "WhatsApp number saved")
+);
+
 // ---- Backend connection layer ----
 // The UI keeps demo data available if the API server is offline.
 (async function connectWorkSphereBackend() {
@@ -2154,18 +2552,8 @@ if (typeof window.initWorkSphereAuthUI === "function") {
     const serverProfile = settled[4].status === "fulfilled" ? settled[4].value : null;
     const serverSettings = settled[5].status === "fulfilled" ? settled[5].value : null;
     const serverClients = settled[6].status === "fulfilled" ? settled[6].value : null;
-    if (serverSettings && typeof serverSettings.demoOffsetDays === "number") {
-      demoOffsetDays = serverSettings.demoOffsetDays;
-      if (typeof serverSettings.bankRate === "number") {
-        bankRate = serverSettings.bankRate;
-        if ($("#bankRateInput")) $("#bankRateInput").value = String(bankRate);
-      }
-      if (typeof serverSettings.hasUdyam === "boolean") {
-        hasUdyam = serverSettings.hasUdyam;
-        if ($("#udyamToggle")) $("#udyamToggle").checked = hasUdyam;
-      }
-      renderSimulatedDateBanner();
-    }
+    geminiAvailable = Boolean(health?.geminiAvailable);
+    hydrateAppSettingsUI(serverSettings);
     if (Array.isArray(serverClients)) {
       clients.splice(0, clients.length, ...serverClients);
       renderClientFilterOptions();
@@ -2183,6 +2571,7 @@ if (typeof window.initWorkSphereAuthUI === "function") {
     } else {
       renderInvoices();
     }
+    await fetchNotifications();
     const hasAuthToken = typeof getAuthToken === "function" && Boolean(getAuthToken());
     if (serverProfile && serverProfile.name && !hasAuthToken && (!currentAuthUser || currentAuthUser.isDemo)) {
       profile = serverProfile;
