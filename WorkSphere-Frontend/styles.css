@@ -649,6 +649,18 @@ button.top-avatar.is-open{box-shadow:0 0 0 2px #fff,0 0 0 4px #c7beff}
 .region-chip{border:1px solid var(--line);background:#fff;color:#686a7e;border-radius:999px;padding:6px 11px;font-size:10px;font-weight:600;transition:.15s}
 .region-chip:hover{border-color:#c8c0fa;color:var(--purple)}
 .region-chip.active{background:#f0eeff;border-color:#d4ccff;color:#6556df}
+.modal{max-height:90vh;overflow-y:auto}
+@media(max-width:800px){
+  .pay-stats{grid-template-columns:1fr}
+  .page-title-row{flex-wrap:wrap;gap:12px}
+  .table-title{flex-wrap:wrap;gap:10px}
+  .pay-note-controls{max-width:100%;flex-shrink:1}
+}
+@media(max-width:560px){
+  .modal{padding:18px 16px}
+  .pay-note-demo{flex-direction:column;align-items:flex-start}
+  #demoScriptPanel .table-title{padding:14px}
+}
 
 
 
