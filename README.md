@@ -313,8 +313,4 @@ npm run lint
 - The built-in resume analyzer is rule-based. Its scores are guidance, not a guarantee of how any real ATS will rank a resume
 - Email runs in simulated mode until Resend or SMTP credentials are configured
 
----
 
-## Author
-
-Built by **Himanshu Jain**. Connect on [LinkedIn](https://www.linkedin.com/in/himanshu-jain-0738a4391).
